@@ -240,10 +240,7 @@ export default function App() {
       highlightFret = round.fret
       prompt = (
         <>
-          Tap each <span className="q">?</span> on fret {round.fret} and name the note{' '}
-          <span className="muted">
-            {round.solved.length}/{round.targets.length}
-          </span>
+          Tap each <span className="q">?</span> on fret {round.fret} and name the note
         </>
       )
     } else {
@@ -261,13 +258,6 @@ export default function App() {
     round.wrong.forEach((p) => dots.push({ ...p, state: 'wrong', label: nn(pcAt(TUNING, p.string, p.fret)) }))
     const taken = (s: number, f: number) => dots.some((d) => d.string === s && d.fret === f)
     const inRange = (f: number) => f >= settings.minFret && f <= settings.maxFret
-    const progress =
-      round.targets.length > 1 ? (
-        <span className="muted">
-          {input === 'dropdowns' ? answers.filter((x) => x.state === 'correct').length : round.found.length}/
-          {round.targets.length} found
-        </span>
-      ) : null
     if (round.mode === 'select-string') {
       highlightString = round.string
       canPick = (s, f) => !done && s === round.string && inRange(f) && !taken(s, f)
@@ -281,28 +271,24 @@ export default function App() {
       canPick = (s, f) => !done && f === round.fret && !taken(s, f)
       prompt = (
         <>
-          Find <NoteChip pc={round.pc} sharps={settings.sharps} /> on fret {round.fret} {progress}
+          Find <NoteChip pc={round.pc} sharps={settings.sharps} /> on fret {round.fret}
         </>
       )
     } else {
       canPick = (s, f) => !done && inRange(f) && !taken(s, f)
       prompt = (
         <>
-          Find every <NoteChip pc={round.pc} sharps={settings.sharps} /> {progress}
+          Find every <NoteChip pc={round.pc} sharps={settings.sharps} />
         </>
       )
     }
   }
 
   if (input === 'dropdowns' && round?.kind === 'identify') {
-    const solvedCount = rows.filter((_, i) => answerAt(i).state === 'correct').length
     prompt =
       round.mode === 'identify-fret' ? (
         <>
-          Fret {round.fret}: where is each note?{' '}
-          <span className="muted">
-            {solvedCount}/{rows.length}
-          </span>
+          Fret {round.fret}: where is each note?
         </>
       ) : (
         <>
@@ -313,6 +299,16 @@ export default function App() {
         </>
       )
   }
+
+  // Progress for quizzes with several notes to answer: shown on the Next button instead of the badge.
+  const total = input === 'dropdowns' ? rows.length : round?.kind === 'select' && !round.needAll ? 1 : (round?.targets.length ?? 0)
+  const answered =
+    input === 'dropdowns'
+      ? rows.filter((_, i) => answerAt(i).state === 'correct').length
+      : round?.kind === 'identify'
+        ? round.solved.length
+        : (round?.found.length ?? 0)
+  const multi = total > 1
 
   // Overlay position: beside the column, flipped to the left near the end of the board.
   let overlayEl: React.ReactNode = null
@@ -404,7 +400,7 @@ export default function App() {
       <main>
         <div className="title-row">
           <h1>{TITLES[mode]}</h1>
-          <div className={`feedback ${perFret ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
+          <div className={`feedback ${perFret || multi ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
         </div>
@@ -485,7 +481,7 @@ export default function App() {
             ↺
           </button>
           <button className="pill next" disabled={!done} onClick={next}>
-            Next →
+            Next{multi ? ` ${answered}/${total}` : ''} →
           </button>
         </div>
 

@@ -26,15 +26,22 @@
   gap: 10px;
 }
 
-.nav-toggle {
+.nav-toggle,
+.close {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   background: var(--pill);
-  font-size: 1.3rem;
-  line-height: 1;
+  appearance: none;
+}
+
+.nav-toggle {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 10px;
 }
 
 .nav-toggle:hover {
@@ -180,8 +187,7 @@ h1 {
 
 .board-scroll {
   overflow-x: auto;
-  margin: 0 -28px;
-  padding: 8px 28px 6px;
+  padding: 8px 0 6px;
   scrollbar-color: var(--pill) transparent;
   overscroll-behavior-x: contain;
 }
@@ -371,13 +377,16 @@ button.dot.question:hover {
 }
 
 .close {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  aspect-ratio: 1;
   border-radius: 50%;
-  border: 0;
-  background: var(--pill);
-  font-size: 1.3rem;
-  line-height: 1;
+}
+
+.close svg {
+  width: 18px;
+  height: 18px;
 }
 
 .popover-notes {
@@ -595,8 +604,7 @@ button.dot.question:hover {
   }
 
   .board-scroll {
-    margin: 0 -12px;
-    padding: 6px 12px;
+    padding: 6px 0;
   }
 
   /* On phones the note picker is a bottom sheet so it never hides off-screen. */

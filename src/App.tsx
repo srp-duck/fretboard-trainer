@@ -57,6 +57,21 @@ function NoteChip({ pc, sharps }: { pc: PitchClass; sharps: boolean }) {
   )
 }
 
+const ICONS = {
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  collapse: 'M15 6l-6 6 6 6',
+  close: 'M6 6l12 12M18 6L6 18',
+}
+
+/** Stroke icons drawn as SVG so they sit exactly centred in every browser. */
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICONS[name]} />
+    </svg>
+  )
+}
+
 interface Overlay {
   target: Pos
   correctPc: PitchClass | null
@@ -256,7 +271,7 @@ export default function App() {
             {stringName(TUNING, t.string)}, fret {t.fret}
           </span>
           <button className="close" onClick={() => setOverlay(null)} aria-label="Close">
-            ×
+            <Icon name="close" />
           </button>
         </div>
         <div className="popover-notes">
@@ -305,7 +320,7 @@ export default function App() {
             aria-label={navOpen ? 'Hide navigation' : 'Show navigation'}
             title={navOpen ? 'Hide navigation' : 'Show navigation'}
           >
-            {navOpen ? '‹' : '☰'}
+            <Icon name={navOpen ? 'collapse' : 'menu'} />
           </button>
           <div className="brand">Fretboard Trainer</div>
         </div>

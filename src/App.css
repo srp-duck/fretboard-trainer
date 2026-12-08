@@ -268,10 +268,10 @@ h1 {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: var(--panel);
+  border: 2px solid;
   display: grid;
   place-items: center;
-  color: var(--muted);
+  color: #172026;
   font-weight: 750;
   font-size: 0.85rem;
 }

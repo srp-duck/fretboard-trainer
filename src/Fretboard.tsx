@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { G, boardWidth, centerX, centerY, column, rowOf } from './geometry'
-import { noteColor, noteName, pcOf } from './music'
+import { noteName, pcOf } from './music'
 
 export type DotState = 'question' | 'correct' | 'wrong'
 
@@ -84,14 +84,13 @@ export default function Fretboard(props: Props) {
         const wound = tuning[s] < 55
         const thick = wound ? 3.4 + ((n - 1 - s) / (n - 1)) * 2.2 : 1.3 + ((n - 1 - s) / (n - 1)) * 1.2
         const pc = pcOf(tuning[s])
-        const c = noteColor(pc)
         return (
           <Fragment key={s}>
             <div
               className={`string ${wound ? 'wound' : 'plain'}`}
               style={{ top: centerY(s, n) - thick / 2, height: thick, left: G.label - 4, width: width - G.label + 4 }}
             />
-            <div className="string-label" style={{ top: centerY(s, n) - 15, background: c.fill, borderColor: c.border }}>
+            <div className="string-label" style={{ top: centerY(s, n) - 15 }}>
               {noteName(pc)}
             </div>
           </Fragment>

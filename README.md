@@ -19,7 +19,7 @@ Wrong answers turn red and count as false; correct ones turn green. **Next** unl
 
 - **Notes**: which notes can come up
 - **Frets**: the fret range to practise
-- **Include flats**: add D♭, E♭, G♭, A♭, B♭
+- **Accidentals**: spell black-key notes as flats or sharps (turn them on in Notes)
 
 Settings are remembered in your browser. Works on phones: the fretboard scrolls sideways and jumps to the fret in question.
 

@@ -1,13 +1,14 @@
-import { isNatural, pcAt, type PitchClass } from './music'
+import { pcAt, type PitchClass } from './music'
 
 export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret'
 
 export interface Settings {
-  /** Notes chosen in the Notes row. Accidentals only count while flats are included. */
+  /** Notes chosen in the Notes row. */
   notes: PitchClass[]
   minFret: number
   maxFret: number
-  flats: boolean
+  /** Spell accidentals as sharps instead of flats. */
+  sharps: boolean
 }
 
 export interface Pos {
@@ -42,7 +43,7 @@ export type Round =
     }
 
 export function notePool(s: Settings): PitchClass[] {
-  return s.notes.filter((pc) => s.flats || isNatural(pc)).sort((a, b) => a - b)
+  return [...s.notes].sort((a, b) => a - b)
 }
 
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)]
@@ -59,6 +60,12 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   for (let string = 0; string < tuning.length; string++)
     for (let fret = s.minFret; fret <= s.maxFret; fret++)
       if (pool.includes(pcAt(tuning, string, fret))) cands.push({ string, fret })
+  // The per-fret modes never ask about open strings.
+  if (mode === 'identify-fret' || mode === 'select-fret') {
+    const fretted = cands.filter((c) => c.fret > 0)
+    cands.length = 0
+    cands.push(...fretted)
+  }
   if (cands.length === 0) return null
   const pcOfPos = (p: Pos) => pcAt(tuning, p.string, p.fret)
 

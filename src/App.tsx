@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import { G, boardWidth, centerY, column } from './geometry'
-import { ALL_PCS, STANDARD_GUITAR, isNatural, noteColor, noteName, pcAt, stringName, type PitchClass } from './music'
+import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, stringName, type PitchClass } from './music'
 import { isDone, key, newRound, notePool, samePos, type Mode, type Pos, type Round, type Settings } from './quiz'
 import './App.css'
 
@@ -34,8 +34,8 @@ const TITLES: Record<Mode, string> = {
   'identify-fret': 'Identify note per fret',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: ALL_PCS, minFret: 0, maxFret: 12, flats: false }
-const STORE = 'fretboard-trainer.v2'
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false }
+const STORE = 'fretboard-trainer.v3'
 
 function loadSaved(): { mode: Mode; settings: Settings } {
   try {
@@ -47,11 +47,11 @@ function loadSaved(): { mode: Mode; settings: Settings } {
   return { mode: 'identify-single', settings: DEFAULT_SETTINGS }
 }
 
-function NoteChip({ pc }: { pc: PitchClass }) {
+function NoteChip({ pc, sharps }: { pc: PitchClass; sharps: boolean }) {
   const c = noteColor(pc)
   return (
     <span className="note-chip" style={{ background: c.fill, borderColor: c.border }}>
-      {noteName(pc)}
+      {noteName(pc, sharps)}
     </span>
   )
 }
@@ -98,6 +98,8 @@ export default function App() {
   }
 
   const pool = notePool(settings)
+  const perFret = mode === 'identify-fret' || mode === 'select-fret'
+  const nn = (pc: PitchClass) => noteName(pc, settings.sharps)
   const done = round ? isDone(round) : false
 
   // Identify: answer for a target position.
@@ -163,7 +165,7 @@ export default function App() {
       dots.push({
         ...t,
         state: solved ? 'correct' : 'question',
-        label: solved ? noteName(pcAt(TUNING, t.string, t.fret)) : '?',
+        label: solved ? nn(pcAt(TUNING, t.string, t.fret)) : '?',
         onClick:
           round.mode === 'identify-fret' && !solved && !overlay?.correctPc
             ? () => setOverlay({ target: t, correctPc: null })
@@ -191,8 +193,8 @@ export default function App() {
   }
 
   if (round?.kind === 'select') {
-    round.found.forEach((p) => dots.push({ ...p, state: 'correct', label: noteName(round.pc) }))
-    round.wrong.forEach((p) => dots.push({ ...p, state: 'wrong', label: noteName(pcAt(TUNING, p.string, p.fret)) }))
+    round.found.forEach((p) => dots.push({ ...p, state: 'correct', label: nn(round.pc) }))
+    round.wrong.forEach((p) => dots.push({ ...p, state: 'wrong', label: nn(pcAt(TUNING, p.string, p.fret)) }))
     const taken = (s: number, f: number) => dots.some((d) => d.string === s && d.fret === f)
     const inRange = (f: number) => f >= settings.minFret && f <= settings.maxFret
     const progress =
@@ -206,7 +208,7 @@ export default function App() {
       canPick = (s, f) => !done && s === round.string && inRange(f) && !taken(s, f)
       prompt = (
         <>
-          Find <NoteChip pc={round.pc} /> on the {stringName(TUNING, round.string)}
+          Find <NoteChip pc={round.pc} sharps={settings.sharps} /> on the {stringName(TUNING, round.string)}
         </>
       )
     } else if (round.mode === 'select-fret') {
@@ -214,14 +216,14 @@ export default function App() {
       canPick = (s, f) => !done && f === round.fret && !taken(s, f)
       prompt = (
         <>
-          Find <NoteChip pc={round.pc} /> on fret {round.fret} {progress}
+          Find <NoteChip pc={round.pc} sharps={settings.sharps} /> on fret {round.fret} {progress}
         </>
       )
     } else {
       canPick = (s, f) => !done && inRange(f) && !taken(s, f)
       prompt = (
         <>
-          Find every <NoteChip pc={round.pc} /> {progress}
+          Find every <NoteChip pc={round.pc} sharps={settings.sharps} /> {progress}
         </>
       )
     }
@@ -257,7 +259,7 @@ export default function App() {
               disabled={overlay.correctPc !== null || wrong.includes(pc)}
               onClick={() => guess(t, pc)}
             >
-              {noteName(pc)}
+              {nn(pc)}
             </button>
           ))}
         </div>
@@ -283,7 +285,6 @@ export default function App() {
   const single = round?.kind === 'identify' && round.mode === 'identify-single' ? round.targets[0] : null
   const singleWrong = single && round?.kind === 'identify' ? (round.wrong[key(single)] ?? []) : []
 
-  const chipNotes = ALL_PCS.filter((pc) => settings.flats || isNatural(pc))
 
   return (
     <div className="app">
@@ -306,7 +307,7 @@ export default function App() {
       <main>
         <div className="title-row">
           <h1>{TITLES[mode]}</h1>
-          <div className={`feedback ${feedback ?? 'none'}`} aria-live="polite">
+          <div className={`feedback ${perFret ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
         </div>
@@ -356,7 +357,7 @@ export default function App() {
                   disabled={solved || singleWrong.includes(pc)}
                   onClick={() => guess(single, pc)}
                 >
-                  {noteName(pc)}
+                  {nn(pc)}
                 </button>
               )
             })}
@@ -367,21 +368,19 @@ export default function App() {
           <div className="setting">
             <span className="setting-label">Notes</span>
             <div className="chips">
-              {chipNotes.map((pc) => {
+              {ALL_PCS.map((pc) => {
                 const on = settings.notes.includes(pc)
-                const c = noteColor(pc)
                 return (
                   <button
                     key={pc}
                     className={`note-toggle ${on ? 'on' : ''}`}
-                    style={on ? { background: c.fill, borderColor: c.border } : undefined}
                     aria-pressed={on}
                     onClick={() => {
                       const notes = on ? settings.notes.filter((x) => x !== pc) : [...settings.notes, pc]
-                      if (notes.some((x) => settings.flats || isNatural(x))) changeSettings({ notes })
+                      if (notes.length) changeSettings({ notes })
                     }}
                   >
-                    {noteName(pc)}
+                    {nn(pc)}
                   </button>
                 )
               })}
@@ -410,16 +409,15 @@ export default function App() {
             </select>
           </div>
           <div className="setting">
-            <span className="setting-label">Include flats</span>
-            <button
-              role="switch"
-              aria-checked={settings.flats}
-              aria-label="Include flats"
-              className={`switch ${settings.flats ? 'on' : ''}`}
-              onClick={() => changeSettings({ flats: !settings.flats })}
-            >
-              <span />
-            </button>
+            <span className="setting-label">Accidentals</span>
+            <div className="segmented" role="radiogroup" aria-label="Accidentals">
+              <button role="radio" aria-checked={!settings.sharps} className={!settings.sharps ? 'on' : ''} onClick={() => setSettings({ ...settings, sharps: false })}>
+                ♭ Flats
+              </button>
+              <button role="radio" aria-checked={settings.sharps} className={settings.sharps ? 'on' : ''} onClick={() => setSettings({ ...settings, sharps: true })}>
+                ♯ Sharps
+              </button>
+            </div>
           </div>
         </section>
       </main>

@@ -2,7 +2,7 @@
 export const G = {
   label: 44,
   open: 62,
-  nut: 10,
+  nut: 12,
   fret: 78,
   row: 50,
   numbers: 40,

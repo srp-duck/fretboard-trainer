@@ -2,6 +2,7 @@
 export type PitchClass = number
 
 const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
+const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 
 export const NATURALS: PitchClass[] = [0, 2, 4, 5, 7, 9, 11]
 export const ALL_PCS: PitchClass[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
@@ -10,7 +11,7 @@ export const isNatural = (pc: PitchClass) => NATURALS.includes(pc)
 
 export const pcOf = (midi: number): PitchClass => ((midi % 12) + 12) % 12
 
-export const noteName = (pc: PitchClass) => FLAT_NAMES[pc]
+export const noteName = (pc: PitchClass, sharps = false) => (sharps ? SHARP_NAMES : FLAT_NAMES)[pc]
 
 /** Pastel colour per note, walking round the colour wheel from C. */
 export function noteColor(pc: PitchClass) {

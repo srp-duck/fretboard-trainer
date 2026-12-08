@@ -60,9 +60,10 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   for (let string = 0; string < tuning.length; string++)
     for (let fret = s.minFret; fret <= s.maxFret; fret++)
       if (pool.includes(pcAt(tuning, string, fret))) cands.push({ string, fret })
-  // The per-fret modes never ask about open strings.
+  // The per-fret modes never ask about open strings; identifying per fret also skips
+  // fret 12, which is just the open strings again.
   if (mode === 'identify-fret' || mode === 'select-fret') {
-    const fretted = cands.filter((c) => c.fret > 0)
+    const fretted = cands.filter((c) => c.fret > 0 && !(mode === 'identify-fret' && c.fret === 12))
     cands.length = 0
     cands.push(...fretted)
   }

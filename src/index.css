@@ -26,6 +26,8 @@
 
 body {
   margin: 0;
+  /* Keep clear of the notch / status bar when installed as an app. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   min-height: 100vh;
   min-height: 100dvh;
 }

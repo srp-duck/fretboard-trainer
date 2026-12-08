@@ -24,6 +24,13 @@ Wrong answers turn red and count as false; correct ones turn green. **Next** unl
 
 Settings are remembered in your browser. Works on phones: the fretboard scrolls sideways and jumps to the fret in question.
 
+## Install as an app
+
+It's a PWA and works offline once opened.
+
+- **iPad / iPhone:** open the site in Safari (or Chrome), tap Share, then *Add to Home Screen*.
+- **Android / desktop Chrome or Edge:** use *Install app* in the browser menu or the install icon in the address bar.
+
 ## Develop
 
 ```sh

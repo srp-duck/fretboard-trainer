@@ -428,7 +428,7 @@ export default function App() {
             {round?.kind === 'identify' &&
               round.mode === 'identify-fret' &&
               [...round.targets]
-                .sort((a, b) => a.string - b.string)
+                .sort((a, b) => b.string - a.string)
                 .map((t) => {
                   const k = key(t)
                   const solved = round.solved.includes(k)

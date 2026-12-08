@@ -140,13 +140,13 @@ export default function App() {
     }
   }
 
-  // Per-fret overlay: show the right answer in green for half a second, then close and reveal the note.
+  // Per-fret overlay: show the right answer in green for 200 ms, then close and reveal the note.
   useEffect(() => {
     if (!overlay || overlay.correctPc === null) return
     const t = setTimeout(() => {
       setRound((r) => (r && r.kind === 'identify' ? { ...r, solved: [...r.solved, key(overlay.target)] } : r))
       setOverlay(null)
-    }, 500)
+    }, 200)
     return () => clearTimeout(t)
   }, [overlay])
 

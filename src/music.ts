@@ -1,9 +1,6 @@
-// Pitch classes: 0 = C, 1 = C#/Db, ... 11 = B
+// Pitch classes: 0 = C, 1 = Db, ... 11 = B
 export type PitchClass = number
 
-export type Accidentals = 'sharps' | 'flats' | 'both'
-
-const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
 
 export const NATURALS: PitchClass[] = [0, 2, 4, 5, 7, 9, 11]
@@ -11,16 +8,17 @@ export const ALL_PCS: PitchClass[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 export const isNatural = (pc: PitchClass) => NATURALS.includes(pc)
 
-export function pcOf(midi: number): PitchClass {
-  return ((midi % 12) + 12) % 12
-}
+export const pcOf = (midi: number): PitchClass => ((midi % 12) + 12) % 12
 
-/** Display name for a pitch class according to the accidental preference. */
-export function noteName(pc: PitchClass, acc: Accidentals): string {
-  if (isNatural(pc)) return SHARP_NAMES[pc]
-  if (acc === 'sharps') return SHARP_NAMES[pc]
-  if (acc === 'flats') return FLAT_NAMES[pc]
-  return `${SHARP_NAMES[pc]}/${FLAT_NAMES[pc]}`
+export const noteName = (pc: PitchClass) => FLAT_NAMES[pc]
+
+/** Pastel colour per note, walking round the colour wheel from C. */
+export function noteColor(pc: PitchClass) {
+  const hue = (pc * 30 + 355) % 360
+  return {
+    fill: `hsl(${hue} 62% 80%)`,
+    border: `hsl(${hue} 38% 42%)`,
+  }
 }
 
 export interface Instrument {
@@ -38,8 +36,12 @@ export const STANDARD_GUITAR: Instrument = {
 
 export const noteAt = (tuning: number[], string: number, fret: number) => tuning[string] + fret
 
-/** Ordinal label for a string, counting from the highest-pitched string as 1 (guitar convention). */
-export function stringLabel(tuning: number[], string: number, acc: Accidentals): string {
-  const num = tuning.length - string
-  return `${num} (${noteName(pcOf(tuning[string]), acc === 'both' ? 'sharps' : acc)})`
+export const pcAt = (tuning: number[], string: number, fret: number) => pcOf(noteAt(tuning, string, fret))
+
+/** String name for prompts, e.g. "A string" or "high E string". */
+export function stringName(tuning: number[], string: number) {
+  const name = noteName(pcOf(tuning[string]))
+  const dupes = tuning.filter((m) => pcOf(m) === pcOf(tuning[string]))
+  if (dupes.length > 1) return `${string === tuning.length - 1 ? 'high ' : string === 0 ? 'low ' : ''}${name} string`
+  return `${name} string`
 }

@@ -1,9 +1,27 @@
 # Fretboard Trainer
 
-A guitar fretboard practice app, starting with a basic note trainer for a 6-string guitar in standard tuning.
-Scales, intervals and more options will come later.
+Learn the notes on a 6-string guitar in standard tuning. Live at https://srp-duck.github.io/fretboard-trainer/
 
-A position lights up on the fretboard and you name the note. You can limit the fret range (0–5, 0–7, 0–12) and include sharps.
+## Modes
+
+**Select note** (you're given a note, you tap where it is)
+- *per string*: find the note on one highlighted string
+- *per fret*: find the note in one highlighted fret
+- *complete board*: find every place the note appears
+
+**Identify note** (you're shown a position, you name the note)
+- *single note*: one `?` on the board, answer with the note buttons
+- *per fret*: a whole fret is highlighted; tap each `?` to open the note picker
+
+Wrong answers turn red and count as false; correct ones turn green. **Next** unlocks once the question is solved.
+
+## Settings
+
+- **Notes**: which notes can come up
+- **Frets**: the fret range to practise
+- **Include flats**: add D♭, E♭, G♭, A♭, B♭
+
+Settings are remembered in your browser. Works on phones: the fretboard scrolls sideways and jumps to the fret in question.
 
 ## Develop
 
@@ -12,5 +30,4 @@ npm install
 npm run dev
 ```
 
-Pushing to `main` builds and deploys to GitHub Pages via `.github/workflows/deploy.yml`
-(repo **Settings → Pages → Source** must be set to **GitHub Actions**).
+Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.

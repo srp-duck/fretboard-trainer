@@ -1,0 +1,104 @@
+import { isNatural, pcAt, type PitchClass } from './music'
+
+export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret'
+
+export interface Settings {
+  /** Notes chosen in the Notes row. Accidentals only count while flats are included. */
+  notes: PitchClass[]
+  minFret: number
+  maxFret: number
+  flats: boolean
+}
+
+export interface Pos {
+  string: number
+  fret: number
+}
+
+export const key = (p: Pos) => `${p.string}:${p.fret}`
+export const samePos = (a: Pos, b: Pos) => a.string === b.string && a.fret === b.fret
+
+export type Round =
+  | {
+      kind: 'identify'
+      mode: 'identify-single' | 'identify-fret'
+      fret: number
+      targets: Pos[]
+      solved: string[]
+      /** Wrong guesses per target key. */
+      wrong: Record<string, PitchClass[]>
+    }
+  | {
+      kind: 'select'
+      mode: 'select-string' | 'select-fret' | 'select-board'
+      pc: PitchClass
+      string: number
+      fret: number
+      targets: Pos[]
+      found: Pos[]
+      wrong: Pos[]
+      /** Per string, one hit is enough; per fret and complete board need every position. */
+      needAll: boolean
+    }
+
+export function notePool(s: Settings): PitchClass[] {
+  return s.notes.filter((pc) => s.flats || isNatural(pc)).sort((a, b) => a - b)
+}
+
+const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)]
+
+/** Prefer something different from last time when there is a choice. */
+function pickFresh<T>(items: T[], isRepeat: (t: T) => boolean): T {
+  const fresh = items.filter((t) => !isRepeat(t))
+  return pick(fresh.length ? fresh : items)
+}
+
+export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round | null): Round | null {
+  const pool = notePool(s)
+  const cands: Pos[] = []
+  for (let string = 0; string < tuning.length; string++)
+    for (let fret = s.minFret; fret <= s.maxFret; fret++)
+      if (pool.includes(pcAt(tuning, string, fret))) cands.push({ string, fret })
+  if (cands.length === 0) return null
+  const pcOfPos = (p: Pos) => pcAt(tuning, p.string, p.fret)
+
+  if (mode === 'identify-single') {
+    const p = pickFresh(cands, (c) => prev?.kind === 'identify' && samePos(c, prev.targets[0]))
+    return { kind: 'identify', mode, fret: p.fret, targets: [p], solved: [], wrong: {} }
+  }
+
+  if (mode === 'identify-fret') {
+    const frets = [...new Set(cands.map((c) => c.fret))]
+    const fret = pickFresh(frets, (f) => prev?.mode === mode && prev.fret === f)
+    const targets = cands.filter((c) => c.fret === fret)
+    return { kind: 'identify', mode, fret, targets, solved: [], wrong: {} }
+  }
+
+  const repeat = (p: Pos) =>
+    prev?.kind === 'select' &&
+    pcOfPos(p) === prev.pc &&
+    (mode === 'select-board' || (mode === 'select-string' ? p.string === prev.string : p.fret === prev.fret))
+  const p = pickFresh(cands, repeat)
+  const pc = pcOfPos(p)
+  const targets = cands.filter(
+    (c) =>
+      pcOfPos(c) === pc &&
+      (mode === 'select-board' || (mode === 'select-string' ? c.string === p.string : c.fret === p.fret)),
+  )
+  return {
+    kind: 'select',
+    mode,
+    pc,
+    string: p.string,
+    fret: p.fret,
+    targets,
+    found: [],
+    wrong: [],
+    needAll: mode !== 'select-string',
+  }
+}
+
+export function isDone(r: Round) {
+  if (r.kind === 'identify') return r.solved.length === r.targets.length
+  return r.needAll ? r.found.length === r.targets.length : r.found.length > 0
+}

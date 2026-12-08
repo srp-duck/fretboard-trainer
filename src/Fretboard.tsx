@@ -1,216 +1,152 @@
-import { memo } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
+import { G, boardWidth, centerX, centerY, column, rowOf } from './geometry'
+import { noteColor, noteName, pcOf } from './music'
 
-export type MarkerKind = 'target' | 'correct' | 'wrong' | 'reveal' | 'found'
+export type DotState = 'question' | 'correct' | 'wrong'
 
-export interface Marker {
+export interface Dot {
   string: number
   fret: number
-  kind: MarkerKind
-  label?: string
-  /** Optional fill override (used for the accuracy heatmap). */
-  fill?: string
+  state: DotState
+  label: string
+  onClick?: () => void
 }
 
 interface Props {
-  stringCount: number
+  tuning: number[]
   fretCount: number
   minFret: number
   maxFret: number
-  activeStrings: number[]
-  markers: Marker[]
-  leftHanded: boolean
-  lowStringOnTop: boolean
-  showFretNumbers: boolean
-  showInlays: boolean
-  stringLabels: string[]
+  dots: Dot[]
+  highlightFret?: number
+  highlightString?: number
+  canPick?: (string: number, fret: number) => boolean
   onPick?: (string: number, fret: number) => void
+  children?: ReactNode
 }
-
-const OPEN_W = 56
-const BOARD_W = 1000
-const PAD_X = 30
-const ROW_H = 40
-const PAD_Y = 26
-const NUMBERS_H = 26
 
 const SINGLE_INLAYS = [3, 5, 7, 9, 15, 17, 19, 21]
 const DOUBLE_INLAYS = [12, 24]
 
-/** x of fret wire f (0 = nut), blending real fret spacing with equal spacing so high frets stay clickable. */
-function wireX(f: number, fretCount: number) {
-  const real = (1 - Math.pow(2, -f / 12)) / (1 - Math.pow(2, -fretCount / 12))
-  const linear = f / fretCount
-  return OPEN_W + (0.55 * real + 0.45 * linear) * BOARD_W
-}
-
-function Fretboard(props: Props) {
-  const {
-    stringCount,
-    fretCount,
-    minFret,
-    maxFret,
-    activeStrings,
-    markers,
-    leftHanded,
-    lowStringOnTop,
-    showFretNumbers,
-    showInlays,
-    stringLabels,
-    onPick,
-  } = props
-
-  const width = OPEN_W + BOARD_W + PAD_X * 2
-  const boardH = (stringCount - 1) * ROW_H
-  const height = boardH + PAD_Y * 2 + (showFretNumbers ? NUMBERS_H : 0)
-
-  const mx = (x: number) => (leftHanded ? width - x : x)
-  const X = (x: number) => mx(x + PAD_X)
-  const rowOf = (s: number) => (lowStringOnTop ? s : stringCount - 1 - s)
-  const Y = (s: number) => PAD_Y + rowOf(s) * ROW_H
-  const noteX = (f: number) =>
-    f === 0 ? X(OPEN_W / 2 - 6) : X((wireX(f - 1, fretCount) + wireX(f, fretCount)) / 2)
-
-  const boardLeft = Math.min(X(OPEN_W), X(OPEN_W + BOARD_W))
-  const midY = PAD_Y + boardH / 2
-
-  // Shade frets outside the quiz range
-  const shades: { x: number; w: number }[] = []
-  const shadeRange = (from: number, to: number) => {
-    if (from > to) return
-    const a = from === 0 ? 0 : wireX(from - 1, fretCount)
-    const b = wireX(to, fretCount)
-    const x1 = X(a)
-    const x2 = X(b)
-    shades.push({ x: Math.min(x1, x2), w: Math.abs(x2 - x1) })
-  }
-  shadeRange(0, minFret - 1)
-  shadeRange(maxFret + 1, fretCount)
+export default function Fretboard(props: Props) {
+  const { tuning, fretCount, minFret, maxFret, dots, highlightFret, highlightString, canPick, onPick, children } = props
+  const n = tuning.length
+  const width = boardWidth(fretCount)
+  const boardH = n * G.row
+  const frets = Array.from({ length: fretCount + 1 }, (_, f) => f)
+  const strings = Array.from({ length: n }, (_, s) => s)
+  const lineBelowRow = (row: number) => (row + 1) * G.row
 
   return (
-    <svg
-      className="fretboard"
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="Guitar fretboard"
-    >
-      <defs>
-        <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#5b3a24" />
-          <stop offset="1" stopColor="#3f2716" />
-        </linearGradient>
-      </defs>
+    <div className="board" style={{ width, height: boardH + G.numbers }}>
+      <div className="wood" style={{ left: G.label + G.open, width: width - G.label - G.open, height: boardH }} />
+      <div className="open-area" style={{ left: G.label, width: G.open, height: boardH }} />
+      <div className="nut" style={{ left: G.label + G.open, width: G.nut, height: boardH }} />
 
-      <rect
-        x={boardLeft}
-        y={PAD_Y - 14}
-        width={BOARD_W}
-        height={boardH + 28}
-        rx={4}
-        fill="url(#wood)"
-      />
+      {frets.slice(1).map((f) => (
+        <div key={f} className="fret-wire" style={{ left: column(f).right - 2, height: boardH }} />
+      ))}
 
-      {showInlays &&
-        SINGLE_INLAYS.filter((f) => f <= fretCount).map((f) => (
-          <circle key={f} cx={noteX(f)} cy={midY} r={7} className="inlay" />
+      {frets
+        .filter((f) => SINGLE_INLAYS.includes(f))
+        .map((f) => (
+          <div key={f} className="inlay" style={{ left: centerX(f), top: lineBelowRow(Math.floor((n - 2) / 2)) }} />
         ))}
-      {showInlays &&
-        DOUBLE_INLAYS.filter((f) => f <= fretCount).map((f) => (
-          <g key={f}>
-            <circle cx={noteX(f)} cy={PAD_Y + ROW_H * 0.9} r={7} className="inlay" />
-            <circle cx={noteX(f)} cy={PAD_Y + boardH - ROW_H * 0.9} r={7} className="inlay" />
-          </g>
+      {frets
+        .filter((f) => DOUBLE_INLAYS.includes(f))
+        .map((f) => (
+          <Fragment key={f}>
+            <div className="inlay" style={{ left: centerX(f), top: lineBelowRow(1) }} />
+            <div className="inlay" style={{ left: centerX(f), top: lineBelowRow(n - 3) }} />
+          </Fragment>
         ))}
 
-      {Array.from({ length: fretCount + 1 }, (_, f) => (
-        <line
-          key={f}
-          x1={X(wireX(f, fretCount))}
-          x2={X(wireX(f, fretCount))}
-          y1={PAD_Y - 14}
-          y2={PAD_Y + boardH + 14}
-          className={f === 0 ? 'nut' : 'fret-wire'}
+      {highlightFret !== undefined && (
+        <div
+          className="highlight"
+          style={{
+            left: column(highlightFret).left + 4,
+            width: column(highlightFret).right - column(highlightFret).left - 8,
+            top: 0,
+            height: boardH,
+          }}
         />
-      ))}
+      )}
+      {highlightString !== undefined && (
+        <div
+          className="highlight"
+          style={{ top: rowOf(highlightString, n) * G.row + 5, height: G.row - 10, left: G.label + 2, width: width - G.label - 4 }}
+        />
+      )}
 
-      {shades.map((s, i) => (
-        <rect key={i} x={s.x} y={PAD_Y - 16} width={s.w} height={boardH + 32} className="shade" />
-      ))}
-
-      {Array.from({ length: stringCount }, (_, s) => {
-        const active = activeStrings.includes(s)
-        const thickness = 1 + ((stringCount - 1 - s) / Math.max(1, stringCount - 1)) * 2.4
+      {strings.map((s) => {
+        const thick = 1.4 + ((n - 1 - s) / (n - 1)) * 2.8
+        const pc = pcOf(tuning[s])
+        const c = noteColor(pc)
         return (
-          <g key={s}>
-            <line
-              x1={X(4)}
-              x2={X(OPEN_W + BOARD_W)}
-              y1={Y(s)}
-              y2={Y(s)}
-              strokeWidth={thickness}
-              className={active ? 'string' : 'string inactive'}
+          <Fragment key={s}>
+            <div
+              className="string"
+              style={{ top: centerY(s, n) - thick / 2, height: thick, left: G.label - 4, width: width - G.label + 4 }}
             />
-            <text
-              x={leftHanded ? width - 10 : 10}
-              y={Y(s) + 4}
-              className="string-label"
-              textAnchor={leftHanded ? 'end' : 'start'}
-            >
-              {stringLabels[s]}
-            </text>
-          </g>
+            <div className="string-label" style={{ top: centerY(s, n) - 15, background: c.fill, borderColor: c.border }}>
+              {noteName(pc)}
+            </div>
+          </Fragment>
         )
       })}
 
-      {showFretNumbers &&
-        Array.from({ length: fretCount + 1 }, (_, f) => (
-          <text
+      {frets
+        .filter((f) => f < minFret || f > maxFret)
+        .map((f) => (
+          <div
             key={f}
-            x={noteX(f)}
-            y={PAD_Y + boardH + 14 + NUMBERS_H - 6}
-            textAnchor="middle"
-            className={
-              'fret-number' +
-              (SINGLE_INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) ? ' strong' : '')
-            }
-          >
-            {f}
-          </text>
+            className="out-of-range"
+            style={{ left: column(f).left, width: column(f).right - column(f).left, height: boardH }}
+          />
         ))}
 
-      {markers.map((m, i) => (
-        <g key={`${m.string}-${m.fret}-${m.kind}-${i}`} className={`marker ${m.kind}`}>
-          <circle cx={noteX(m.fret)} cy={Y(m.string)} r={14} style={m.fill ? { fill: m.fill } : undefined} />
-          {m.label && (
-            <text x={noteX(m.fret)} y={Y(m.string) + 4.5} textAnchor="middle">
-              {m.label}
-            </text>
-          )}
-        </g>
-      ))}
-
       {onPick &&
-        Array.from({ length: stringCount }, (_, s) =>
-          Array.from({ length: fretCount + 1 }, (_, f) => {
-            if (f < minFret || f > maxFret || !activeStrings.includes(s)) return null
-            const a = f === 0 ? 0 : wireX(f - 1, fretCount)
-            const b = wireX(f, fretCount)
-            const x1 = X(a)
-            const x2 = X(b)
-            return (
-              <rect
+        strings.flatMap((s) =>
+          frets
+            .filter((f) => canPick?.(s, f) ?? true)
+            .map((f) => (
+              <button
                 key={`${s}-${f}`}
-                x={Math.min(x1, x2)}
-                y={Y(s) - ROW_H / 2}
-                width={Math.abs(x2 - x1)}
-                height={ROW_H}
                 className="hit"
+                aria-label={`String ${n - s}, fret ${f}`}
+                style={{
+                  left: column(f).left,
+                  width: column(f).right - column(f).left,
+                  top: rowOf(s, n) * G.row,
+                  height: G.row,
+                }}
                 onClick={() => onPick(s, f)}
               />
-            )
-          }),
+            )),
         )}
-    </svg>
+
+      {dots.map((d) => {
+        const style: CSSProperties = { left: centerX(d.fret), top: centerY(d.string, n) }
+        const cls = `dot ${d.state}`
+        return d.onClick ? (
+          <button key={`${d.string}-${d.fret}`} className={cls} style={style} onClick={d.onClick} aria-label="Identify this note">
+            {d.label}
+          </button>
+        ) : (
+          <div key={`${d.string}-${d.fret}`} className={cls} style={style}>
+            {d.label}
+          </div>
+        )
+      })}
+
+      {frets.map((f) => (
+        <div key={f} className={`fret-number ${f === highlightFret ? 'on' : ''}`} style={{ left: centerX(f), top: boardH + 8 }}>
+          {f}
+        </div>
+      ))}
+
+      {children}
+    </div>
   )
 }
-
-export default memo(Fretboard)

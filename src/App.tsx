@@ -1,134 +1,427 @@
-import { useCallback, useEffect, useState } from 'react'
-import Fretboard from './Fretboard'
-import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteAt, noteName, pcOf, type PitchClass } from './music'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Fretboard, { type Dot } from './Fretboard'
+import { G, boardWidth, centerY, column } from './geometry'
+import { ALL_PCS, STANDARD_GUITAR, isNatural, noteColor, noteName, pcAt, stringName, type PitchClass } from './music'
+import { isDone, key, newRound, notePool, samePos, type Mode, type Pos, type Round, type Settings } from './quiz'
 import './App.css'
 
 const TUNING = STANDARD_GUITAR.tuning
 const FRET_COUNT = 12
-const STRINGS = TUNING.map((_, i) => i)
 
-interface Question {
-  string: number
-  fret: number
-  pc: PitchClass
+const MODES: { group: string; items: { mode: Mode; label: string }[] }[] = [
+  {
+    group: 'Select note',
+    items: [
+      { mode: 'select-string', label: 'per string' },
+      { mode: 'select-fret', label: 'per fret' },
+      { mode: 'select-board', label: 'complete board' },
+    ],
+  },
+  {
+    group: 'Identify note',
+    items: [
+      { mode: 'identify-single', label: 'single note' },
+      { mode: 'identify-fret', label: 'per fret' },
+    ],
+  },
+]
+
+const TITLES: Record<Mode, string> = {
+  'select-string': 'Select note per string',
+  'select-fret': 'Select note per fret',
+  'select-board': 'Select note on the complete board',
+  'identify-single': 'Identify single note',
+  'identify-fret': 'Identify note per fret',
 }
 
-function randomQuestion(maxFret: number, pool: PitchClass[], prev: Question | null): Question {
-  const options: Question[] = []
-  for (const string of STRINGS)
-    for (let fret = 0; fret <= maxFret; fret++) {
-      const pc = pcOf(noteAt(TUNING, string, fret))
-      if (pool.includes(pc) && !(prev && prev.string === string && prev.fret === fret)) options.push({ string, fret, pc })
-    }
-  return options[Math.floor(Math.random() * options.length)]
+const DEFAULT_SETTINGS: Settings = { notes: ALL_PCS, minFret: 0, maxFret: 12, flats: false }
+const STORE = 'fretboard-trainer.v2'
+
+function loadSaved(): { mode: Mode; settings: Settings } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null')
+    if (saved?.mode && saved?.settings) return { mode: saved.mode, settings: { ...DEFAULT_SETTINGS, ...saved.settings } }
+  } catch {
+    /* ignore */
+  }
+  return { mode: 'identify-single', settings: DEFAULT_SETTINGS }
+}
+
+function NoteChip({ pc }: { pc: PitchClass }) {
+  const c = noteColor(pc)
+  return (
+    <span className="note-chip" style={{ background: c.fill, borderColor: c.border }}>
+      {noteName(pc)}
+    </span>
+  )
+}
+
+interface Overlay {
+  target: Pos
+  correctPc: PitchClass | null
 }
 
 export default function App() {
-  const [maxFret, setMaxFret] = useState(12)
-  const [allNotes, setAllNotes] = useState(false)
-  const pool = allNotes ? ALL_PCS : NATURALS
+  const [initial] = useState(loadSaved)
+  const [mode, setMode] = useState<Mode>(initial.mode)
+  const [settings, setSettings] = useState<Settings>(initial.settings)
+  const [round, setRound] = useState<Round | null>(() => newRound(initial.mode, TUNING, initial.settings, null))
+  const [score, setScore] = useState({ correct: 0, wrong: 0 })
+  const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null)
+  const [overlay, setOverlay] = useState<Overlay | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
-  const [q, setQ] = useState<Question>(() => randomQuestion(maxFret, pool, null))
-  const [wrong, setWrong] = useState<PitchClass[]>([])
-  const [solved, setSolved] = useState(false)
-  const [score, setScore] = useState({ correct: 0, total: 0 })
-
-  const next = useCallback((frets = maxFret, all = allNotes) => {
-    setQ((prev) => randomQuestion(frets, all ? ALL_PCS : NATURALS, prev))
-    setWrong([])
-    setSolved(false)
-  }, [maxFret, allNotes])
-
-  // Move on shortly after a correct answer.
   useEffect(() => {
-    if (!solved) return
-    const t = setTimeout(() => next(), 800)
-    return () => clearTimeout(t)
-  }, [solved, next])
+    localStorage.setItem(STORE, JSON.stringify({ mode, settings }))
+  }, [mode, settings])
 
-  const answer = (pc: PitchClass) => {
-    if (solved) return
-    if (pc === q.pc) {
-      setSolved(true)
-      setScore((s) => ({ correct: s.correct + (wrong.length === 0 ? 1 : 0), total: s.total + 1 }))
+  const start = useCallback((m: Mode, s: Settings, prev: Round | null) => {
+    setRound(newRound(m, TUNING, s, prev))
+    setFeedback(null)
+    setOverlay(null)
+  }, [])
+
+  const changeMode = (m: Mode) => {
+    setMode(m)
+    start(m, settings, null)
+  }
+  const changeSettings = (patch: Partial<Settings>) => {
+    const s = { ...settings, ...patch }
+    setSettings(s)
+    start(mode, s, round)
+  }
+  const next = () => start(mode, settings, round)
+
+  const mark = (ok: boolean) => {
+    setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 }))
+    setFeedback(ok ? 'correct' : 'wrong')
+  }
+
+  const pool = notePool(settings)
+  const done = round ? isDone(round) : false
+
+  // Identify: answer for a target position.
+  const guess = (target: Pos, pc: PitchClass) => {
+    if (!round || round.kind !== 'identify') return
+    const k = key(target)
+    if (round.solved.includes(k)) return
+    const ok = pcAt(TUNING, target.string, target.fret) === pc
+    mark(ok)
+    if (ok) {
+      if (round.mode === 'identify-fret') setOverlay({ target, correctPc: pc })
+      else setRound({ ...round, solved: [...round.solved, k] })
     } else {
-      setWrong((w) => [...w, pc])
+      setRound({ ...round, wrong: { ...round.wrong, [k]: [...(round.wrong[k] ?? []), pc] } })
     }
   }
 
-  return (
-    <div className="app">
-      <header>
-        <h1>
-          <span className="logo">𝄞</span> Fretboard Trainer
-        </h1>
-        <div className="stats-bar">
-          Score <b>{score.correct}</b>/{score.total}
-        </div>
-        <div className="header-actions">
-          <label>
-            Frets 0–
-            <select value={maxFret} onChange={(e) => {
-                setMaxFret(+e.target.value)
-                next(+e.target.value)
-              }}>
-              {[5, 7, 12].map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" checked={allNotes} onChange={(e) => {
-                setAllNotes(e.target.checked)
-                next(maxFret, e.target.checked)
-              }} /> Sharps
-          </label>
-        </div>
-      </header>
+  // Per-fret overlay: show the right answer in green for a second, then close and reveal the note.
+  useEffect(() => {
+    if (!overlay || overlay.correctPc === null) return
+    const t = setTimeout(() => {
+      setRound((r) => (r && r.kind === 'identify' ? { ...r, solved: [...r.solved, key(overlay.target)] } : r))
+      setOverlay(null)
+    }, 1000)
+    return () => clearTimeout(t)
+  }, [overlay])
 
-      <main>
-        <div className="prompt">
-          What note is this?{' '}
-          <span className="sub">
-            string {TUNING.length - q.string}, fret {q.fret}
+  // Select: click on the board.
+  const pick = (string: number, fret: number) => {
+    if (!round || round.kind !== 'select' || done) return
+    const p = { string, fret }
+    if (round.targets.some((t) => samePos(t, p))) {
+      mark(true)
+      setRound({ ...round, found: [...round.found, p] })
+    } else {
+      mark(false)
+      setRound({ ...round, wrong: [...round.wrong, p] })
+    }
+  }
+
+  // Enter / Space moves on once the round is done.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'Enter' || e.key === ' ') && done && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        start(mode, settings, round)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [done, mode, settings, round, start])
+
+  // ----- what to draw -----
+  const dots: Dot[] = []
+  let prompt: React.ReactNode = 'No notes match your settings. Pick more notes or widen the fret range.'
+  let highlightFret: number | undefined
+  let highlightString: number | undefined
+  let canPick: ((s: number, f: number) => boolean) | undefined
+
+  if (round?.kind === 'identify') {
+    for (const t of round.targets) {
+      const solved = round.solved.includes(key(t))
+      dots.push({
+        ...t,
+        state: solved ? 'correct' : 'question',
+        label: solved ? noteName(pcAt(TUNING, t.string, t.fret)) : '?',
+        onClick:
+          round.mode === 'identify-fret' && !solved && !overlay?.correctPc
+            ? () => setOverlay({ target: t, correctPc: null })
+            : undefined,
+      })
+    }
+    if (round.mode === 'identify-fret') {
+      highlightFret = round.fret
+      prompt = (
+        <>
+          Tap each <span className="q">?</span> on fret {round.fret} and name the note{' '}
+          <span className="muted">
+            {round.solved.length}/{round.targets.length}
           </span>
-        </div>
+        </>
+      )
+    } else {
+      const t = round.targets[0]
+      prompt = (
+        <>
+          Which note is this? <span className="muted">{stringName(TUNING, t.string)}, fret {t.fret}</span>
+        </>
+      )
+    }
+  }
 
-        <div className="board-wrap">
-          <Fretboard
-            stringCount={TUNING.length}
-            fretCount={FRET_COUNT}
-            minFret={0}
-            maxFret={maxFret}
-            activeStrings={STRINGS}
-            markers={[
-              {
-                string: q.string,
-                fret: q.fret,
-                kind: solved ? 'correct' : 'target',
-                label: solved ? noteName(q.pc, 'sharps') : undefined,
-              },
-            ]}
-            leftHanded={false}
-            lowStringOnTop={false}
-            showFretNumbers
-            showInlays
-            stringLabels={TUNING.map((m) => noteName(pcOf(m), 'sharps'))}
-          />
-        </div>
+  if (round?.kind === 'select') {
+    round.found.forEach((p) => dots.push({ ...p, state: 'correct', label: noteName(round.pc) }))
+    round.wrong.forEach((p) => dots.push({ ...p, state: 'wrong', label: noteName(pcAt(TUNING, p.string, p.fret)) }))
+    const taken = (s: number, f: number) => dots.some((d) => d.string === s && d.fret === f)
+    const inRange = (f: number) => f >= settings.minFret && f <= settings.maxFret
+    const progress =
+      round.targets.length > 1 ? (
+        <span className="muted">
+          {round.found.length}/{round.targets.length} found
+        </span>
+      ) : null
+    if (round.mode === 'select-string') {
+      highlightString = round.string
+      canPick = (s, f) => !done && s === round.string && inRange(f) && !taken(s, f)
+      prompt = (
+        <>
+          Find <NoteChip pc={round.pc} /> on the {stringName(TUNING, round.string)}
+        </>
+      )
+    } else if (round.mode === 'select-fret') {
+      highlightFret = round.fret
+      canPick = (s, f) => !done && f === round.fret && !taken(s, f)
+      prompt = (
+        <>
+          Find <NoteChip pc={round.pc} /> on fret {round.fret} {progress}
+        </>
+      )
+    } else {
+      canPick = (s, f) => !done && inRange(f) && !taken(s, f)
+      prompt = (
+        <>
+          Find every <NoteChip pc={round.pc} /> {progress}
+        </>
+      )
+    }
+  }
 
-        <div className="answers">
+  // Overlay position: beside the column, flipped to the left near the end of the board.
+  let overlayEl: React.ReactNode = null
+  if (overlay && round?.kind === 'identify') {
+    const t = overlay.target
+    const wrong = round.wrong[key(t)] ?? []
+    const popW = 236
+    const popH = 66 + Math.ceil(pool.length / 4) * 50
+    const col = column(t.fret)
+    const width = boardWidth(FRET_COUNT)
+    const left = col.right + 10 + popW > width ? col.left - 10 - popW : col.right + 10
+    const maxTop = TUNING.length * G.row + G.numbers - popH
+    const top = Math.max(0, Math.min(maxTop, centerY(t.string, TUNING.length) - popH / 2))
+    overlayEl = (
+      <div className="note-popover" style={{ left, top, width: popW }} role="dialog" aria-label="Choose the note">
+        <div className="popover-head">
+          <span>
+            {stringName(TUNING, t.string)}, fret {t.fret}
+          </span>
+          <button className="close" onClick={() => setOverlay(null)} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="popover-notes">
           {pool.map((pc) => (
             <button
               key={pc}
-              className={wrong.includes(pc) ? 'wrong' : solved && pc === q.pc ? 'correct' : ''}
-              disabled={solved || wrong.includes(pc)}
-              onClick={() => answer(pc)}
+              className={`answer ${overlay.correctPc === pc ? 'correct' : wrong.includes(pc) ? 'wrong' : ''}`}
+              disabled={overlay.correctPc !== null || wrong.includes(pc)}
+              onClick={() => guess(t, pc)}
             >
-              {noteName(pc, 'sharps')}
+              {noteName(pc)}
             </button>
           ))}
         </div>
+      </div>
+    )
+  }
+
+  // On narrow screens, bring the part of the board the question is about into view.
+  const questionTargets = round?.targets
+  const focusFret =
+    round?.kind === 'identify' ? round.fret : round?.kind === 'select' && round.mode === 'select-fret' ? round.fret : null
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    if (focusFret === null) {
+      el.scrollTo({ left: 0, behavior: 'smooth' })
+      return
+    }
+    const c = column(focusFret)
+    el.scrollTo({ left: Math.max(0, (c.left + c.right) / 2 - el.clientWidth / 2), behavior: 'smooth' })
+  }, [questionTargets, focusFret])
+
+  const single = round?.kind === 'identify' && round.mode === 'identify-single' ? round.targets[0] : null
+  const singleWrong = single && round?.kind === 'identify' ? (round.wrong[key(single)] ?? []) : []
+
+  const chipNotes = ALL_PCS.filter((pc) => settings.flats || isNatural(pc))
+
+  return (
+    <div className="app">
+      <nav className="modes">
+        <div className="brand">Fretboard Trainer</div>
+        {MODES.map((g) => (
+          <div key={g.group} className="mode-group">
+            <h2>{g.group}</h2>
+            <div className="mode-items">
+              {g.items.map((it) => (
+                <button key={it.mode} className={`pill ${mode === it.mode ? 'on' : ''}`} onClick={() => changeMode(it.mode)}>
+                  {it.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      <main>
+        <div className="title-row">
+          <h1>{TITLES[mode]}</h1>
+          <div className={`feedback ${feedback ?? 'none'}`} aria-live="polite">
+            {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
+          </div>
+        </div>
+
+        <p className="prompt">{prompt}</p>
+
+        <div className="board-scroll" ref={scrollRef}>
+          <Fretboard
+            tuning={TUNING}
+            fretCount={FRET_COUNT}
+            minFret={settings.minFret}
+            maxFret={settings.maxFret}
+            dots={dots}
+            highlightFret={highlightFret}
+            highlightString={highlightString}
+            canPick={canPick}
+            onPick={round?.kind === 'select' ? pick : undefined}
+          >
+            {overlayEl}
+          </Fretboard>
+        </div>
+
+        <div className="score-row">
+          <span>
+            Correct: <b className="good">{score.correct}</b>
+          </span>
+          <span>
+            False: <b className="bad">{score.wrong}</b>
+          </span>
+          <button className="pill reset" onClick={() => setScore({ correct: 0, wrong: 0 })} title="Reset counters">
+            ↺
+          </button>
+          <button className="pill next" disabled={!done} onClick={next}>
+            Next →
+          </button>
+        </div>
+
+        {single && (
+          <div className="answers">
+            {pool.map((pc) => {
+              const solved = round?.kind === 'identify' && round.solved.length > 0
+              const isAnswer = pcAt(TUNING, single.string, single.fret) === pc
+              return (
+                <button
+                  key={pc}
+                  className={`answer ${solved && isAnswer ? 'correct' : singleWrong.includes(pc) ? 'wrong' : ''}`}
+                  disabled={solved || singleWrong.includes(pc)}
+                  onClick={() => guess(single, pc)}
+                >
+                  {noteName(pc)}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        <section className="settings">
+          <div className="setting">
+            <span className="setting-label">Notes</span>
+            <div className="chips">
+              {chipNotes.map((pc) => {
+                const on = settings.notes.includes(pc)
+                const c = noteColor(pc)
+                return (
+                  <button
+                    key={pc}
+                    className={`note-toggle ${on ? 'on' : ''}`}
+                    style={on ? { background: c.fill, borderColor: c.border } : undefined}
+                    aria-pressed={on}
+                    onClick={() => {
+                      const notes = on ? settings.notes.filter((x) => x !== pc) : [...settings.notes, pc]
+                      if (notes.some((x) => settings.flats || isNatural(x))) changeSettings({ notes })
+                    }}
+                  >
+                    {noteName(pc)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div className="setting">
+            <span className="setting-label">Frets</span>
+            <select
+              value={settings.minFret}
+              onChange={(e) => changeSettings({ minFret: +e.target.value, maxFret: Math.max(+e.target.value, settings.maxFret) })}
+              aria-label="Lowest fret"
+            >
+              {Array.from({ length: FRET_COUNT + 1 }, (_, f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+            <span className="muted">–</span>
+            <select
+              value={settings.maxFret}
+              onChange={(e) => changeSettings({ maxFret: +e.target.value, minFret: Math.min(+e.target.value, settings.minFret) })}
+              aria-label="Highest fret"
+            >
+              {Array.from({ length: FRET_COUNT + 1 }, (_, f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </div>
+          <div className="setting">
+            <span className="setting-label">Include flats</span>
+            <button
+              role="switch"
+              aria-checked={settings.flats}
+              aria-label="Include flats"
+              className={`switch ${settings.flats ? 'on' : ''}`}
+              onClick={() => changeSettings({ flats: !settings.flats })}
+            >
+              <span />
+            </button>
+          </div>
+        </section>
       </main>
     </div>
   )

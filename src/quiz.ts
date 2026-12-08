@@ -9,6 +9,18 @@ export interface Settings {
   maxFret: number
   /** Spell accidentals as sharps instead of flats. */
   sharps: boolean
+  /** How each quiz is answered: on the fretboard, or with string/fret/note buttons. */
+  input: Partial<Record<Mode, InputMethod>>
+}
+
+export type InputMethod = 'board' | 'buttons'
+
+export const DEFAULT_INPUT: Record<Mode, InputMethod> = {
+  'select-string': 'board',
+  'select-fret': 'board',
+  'select-board': 'board',
+  'identify-single': 'buttons',
+  'identify-fret': 'board',
 }
 
 export interface Pos {

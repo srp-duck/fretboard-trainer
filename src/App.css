@@ -16,6 +16,39 @@
   gap: 22px;
 }
 
+.app.nav-collapsed {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nav-toggle {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--pill);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.nav-toggle:hover {
+  background: var(--pill-hover);
+}
+
+.modes.collapsed {
+  padding: 20px 12px;
+}
+
+.modes.collapsed .brand {
+  display: none;
+}
+
 .brand {
   font-weight: 750;
   font-size: 1.1rem;
@@ -487,8 +520,17 @@ button.dot.question:hover {
 /* ---------- mobile ---------- */
 
 @media (max-width: 760px) {
-  .app {
+  .app,
+  .app.nav-collapsed {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modes.collapsed {
+    padding: 10px 12px;
+  }
+
+  .modes.collapsed .brand {
+    display: block;
   }
 
   .modes {

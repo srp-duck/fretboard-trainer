@@ -36,6 +36,7 @@ const TITLES: Record<Mode, string> = {
 
 const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false }
 const STORE = 'fretboard-trainer.v3'
+const NAV_STORE = 'fretboard-trainer.nav-open'
 
 function loadSaved(): { mode: Mode; settings: Settings } {
   try {
@@ -70,6 +71,13 @@ export default function App() {
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [navOpen, setNavOpen] = useState(() => {
+    const saved = localStorage.getItem(NAV_STORE)
+    return saved === null ? window.innerWidth > 760 : saved === '1'
+  })
+  useEffect(() => {
+    localStorage.setItem(NAV_STORE, navOpen ? '1' : '0')
+  }, [navOpen])
 
   useEffect(() => {
     localStorage.setItem(STORE, JSON.stringify({ mode, settings }))
@@ -287,10 +295,22 @@ export default function App() {
 
 
   return (
-    <div className="app">
-      <nav className="modes">
-        <div className="brand">Fretboard Trainer</div>
-        {MODES.map((g) => (
+    <div className={`app ${navOpen ? '' : 'nav-collapsed'}`}>
+      <nav className={`modes ${navOpen ? '' : 'collapsed'}`}>
+        <div className="brand-row">
+          <button
+            className="nav-toggle"
+            onClick={() => setNavOpen((o) => !o)}
+            aria-expanded={navOpen}
+            aria-label={navOpen ? 'Hide navigation' : 'Show navigation'}
+            title={navOpen ? 'Hide navigation' : 'Show navigation'}
+          >
+            {navOpen ? '‹' : '☰'}
+          </button>
+          <div className="brand">Fretboard Trainer</div>
+        </div>
+        {navOpen &&
+          MODES.map((g) => (
           <div key={g.group} className="mode-group">
             <h2>{g.group}</h2>
             <div className="mode-items">
@@ -301,7 +321,7 @@ export default function App() {
               ))}
             </div>
           </div>
-        ))}
+          ))}
       </nav>
 
       <main>

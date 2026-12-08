@@ -65,6 +65,15 @@ export function notePool(s: Settings): PitchClass[] {
   return [...s.notes].sort((a, b) => a - b)
 }
 
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)]
 
 /** Prefer something different from last time when there is a choice. */
@@ -97,7 +106,8 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   if (mode === 'identify-fret') {
     const frets = [...new Set(cands.map((c) => c.fret))]
     const fret = pickFresh(frets, (f) => prev?.mode === mode && prev.fret === f)
-    const targets = cands.filter((c) => c.fret === fret)
+    // Random order, so the dropdown list doesn't always run string by string.
+    const targets = shuffle(cands.filter((c) => c.fret === fret))
     return { kind: 'identify', mode, fret, targets, solved: [], wrong: {} }
   }
 

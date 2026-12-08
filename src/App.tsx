@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
-import { DEFAULT_INPUT, isDone, key, newRound, notePool, samePos, type InputMethod, type Mode, type Pos, type Round, type Settings } from './quiz'
+import { isDone, key, manualRows, newRound, notePool, samePos, type InputMethod, type Mode, type Pos, type Round, type Settings } from './quiz'
 import './App.css'
 
 const TUNING = STANDARD_GUITAR.tuning
@@ -72,6 +72,18 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
   )
 }
 
+interface ManualAnswer {
+  string: number | null
+  fret: number | null
+  state: 'idle' | 'correct' | 'wrong'
+}
+
+const STRING_OPTIONS = STANDARD_GUITAR.tuning.map((m, i, all) => {
+  const name = noteName(pcOf(m))
+  const dup = all.filter((x) => pcOf(x) === pcOf(m)).length > 1
+  return { value: i, label: dup ? `${name} (${i === 0 ? 'low' : 'high'})` : name }
+})
+
 interface Overlay {
   target: Pos
   correctPc: PitchClass | null
@@ -85,9 +97,7 @@ export default function App() {
   const [score, setScore] = useState({ correct: 0, wrong: 0 })
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
-  // Button input for "select note on the complete board": string and fret picked separately.
-  const [selString, setSelString] = useState<number | null>(null)
-  const [selFret, setSelFret] = useState<number | null>(null)
+  const [answers, setAnswers] = useState<ManualAnswer[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const [navOpen, setNavOpen] = useState(() => {
     const saved = localStorage.getItem(NAV_STORE)
@@ -105,8 +115,7 @@ export default function App() {
     setRound(newRound(m, TUNING, s, prev))
     setFeedback(null)
     setOverlay(null)
-    setSelString(null)
-    setSelFret(null)
+    setAnswers([])
   }, [])
 
   const changeMode = (m: Mode) => {
@@ -126,10 +135,36 @@ export default function App() {
   }
 
   const pool = notePool(settings)
-  const input: InputMethod = settings.input?.[mode] ?? DEFAULT_INPUT[mode]
   const perFret = mode === 'identify-fret' || mode === 'select-fret'
   const nn = (pc: PitchClass) => noteName(pc, settings.sharps)
-  const done = round ? isDone(round) : false
+  const input: InputMethod = settings.input?.[mode] === 'dropdowns' ? 'dropdowns' : 'board'
+  const rows = round ? manualRows(round, TUNING) : []
+  const answerAt = (i: number): ManualAnswer => answers[i] ?? { string: null, fret: null, state: 'idle' }
+  const done =
+    input === 'dropdowns' ? rows.length > 0 && rows.every((_, i) => answerAt(i).state === 'correct') : round ? isDone(round) : false
+
+  // Dropdown mode: check a row as soon as both string and fret are chosen.
+  const setManual = (i: number, patch: Partial<Pick<ManualAnswer, 'string' | 'fret'>>) => {
+    const cur = { ...answerAt(i), ...patch, state: 'idle' as ManualAnswer['state'] }
+    if (cur.string !== null && cur.fret !== null) {
+      const row = rows[i]
+      const usedElsewhere = rows.some(
+        (_, j) => j !== i && answerAt(j).state === 'correct' && answerAt(j).string === cur.string && answerAt(j).fret === cur.fret,
+      )
+      const ok =
+        pcAt(TUNING, cur.string, cur.fret) === row.pc &&
+        (row.string === undefined || row.string === cur.string) &&
+        (row.fret === undefined || row.fret === cur.fret) &&
+        cur.fret >= settings.minFret &&
+        cur.fret <= settings.maxFret &&
+        !usedElsewhere
+      cur.state = ok ? 'correct' : 'wrong'
+      mark(ok)
+    }
+    const next = rows.map((_, j) => answerAt(j))
+    next[i] = cur
+    setAnswers(next)
+  }
 
   // Identify: answer for a target position.
   const guess = (target: Pos, pc: PitchClass) => {
@@ -139,7 +174,7 @@ export default function App() {
     const ok = pcAt(TUNING, target.string, target.fret) === pc
     mark(ok)
     if (ok) {
-      if (input === 'board') setOverlay({ target, correctPc: pc })
+      if (round.mode === 'identify-fret') setOverlay({ target, correctPc: pc })
       else setRound({ ...round, solved: [...round.solved, k] })
     } else {
       setRound({ ...round, wrong: { ...round.wrong, [k]: [...(round.wrong[k] ?? []), pc] } })
@@ -160,7 +195,6 @@ export default function App() {
   const pick = (string: number, fret: number) => {
     if (!round || round.kind !== 'select' || done) return
     const p = { string, fret }
-    if (round.found.some((x) => samePos(x, p)) || round.wrong.some((x) => samePos(x, p))) return
     if (round.targets.some((t) => samePos(t, p))) {
       mark(true)
       setRound({ ...round, found: [...round.found, p] })
@@ -189,12 +223,6 @@ export default function App() {
   let highlightString: number | undefined
   let canPick: ((s: number, f: number) => boolean) | undefined
 
-  // Identify with buttons: answer one position at a time, top string first.
-  const activeTarget =
-    round?.kind === 'identify' && input === 'buttons'
-      ? ([...round.targets].sort((a, b) => b.string - a.string).find((t) => !round.solved.includes(key(t))) ?? null)
-      : null
-
   if (round?.kind === 'identify') {
     for (const t of round.targets) {
       const solved = round.solved.includes(key(t))
@@ -202,40 +230,29 @@ export default function App() {
         ...t,
         state: solved ? 'correct' : 'question',
         label: solved ? nn(pcAt(TUNING, t.string, t.fret)) : '?',
-        active: round.targets.length > 1 && activeTarget !== null && samePos(t, activeTarget),
         onClick:
-          input === 'board' && !solved && !overlay?.correctPc ? () => setOverlay({ target: t, correctPc: null }) : undefined,
+          round.mode === 'identify-fret' && !solved && !overlay?.correctPc
+            ? () => setOverlay({ target: t, correctPc: null })
+            : undefined,
       })
     }
-    const count = (
-      <span className="muted">
-        {round.solved.length}/{round.targets.length}
-      </span>
-    )
-    if (round.mode === 'identify-fret') highlightFret = round.fret
-    if (input === 'board') {
-      prompt =
-        round.mode === 'identify-fret' ? (
-          <>
-            Tap each <span className="q">?</span> on fret {round.fret} and name the note {count}
-          </>
-        ) : (
-          <>
-            Tap the <span className="q">?</span> and name the note
-          </>
-        )
+    if (round.mode === 'identify-fret') {
+      highlightFret = round.fret
+      prompt = (
+        <>
+          Tap each <span className="q">?</span> on fret {round.fret} and name the note{' '}
+          <span className="muted">
+            {round.solved.length}/{round.targets.length}
+          </span>
+        </>
+      )
     } else {
-      const t = activeTarget ?? round.targets[0]
-      prompt =
-        round.mode === 'identify-fret' ? (
-          <>
-            Fret {round.fret}: which note is on the {stringName(TUNING, t.string)}? {count}
-          </>
-        ) : (
-          <>
-            Which note is this? <span className="muted">{stringName(TUNING, t.string)}, fret {t.fret}</span>
-          </>
-        )
+      const t = round.targets[0]
+      prompt = (
+        <>
+          Which note is this? <span className="muted">{stringName(TUNING, t.string)}, fret {t.fret}</span>
+        </>
+      )
     }
   }
 
@@ -247,7 +264,8 @@ export default function App() {
     const progress =
       round.targets.length > 1 ? (
         <span className="muted">
-          {round.found.length}/{round.targets.length} found
+          {input === 'dropdowns' ? answers.filter((x) => x.state === 'correct').length : round.found.length}/
+          {round.targets.length} found
         </span>
       ) : null
     if (round.mode === 'select-string') {
@@ -276,7 +294,25 @@ export default function App() {
     }
   }
 
-  if (input === 'buttons') canPick = () => false
+  if (input === 'dropdowns' && round?.kind === 'identify') {
+    const solvedCount = rows.filter((_, i) => answerAt(i).state === 'correct').length
+    prompt =
+      round.mode === 'identify-fret' ? (
+        <>
+          Fret {round.fret}: where is each note?{' '}
+          <span className="muted">
+            {solvedCount}/{rows.length}
+          </span>
+        </>
+      ) : (
+        <>
+          Where is <NoteChip pc={rows[0].pc} sharps={settings.sharps} />?{' '}
+          <span className="muted">
+            frets {settings.minFret}–{settings.maxFret}
+          </span>
+        </>
+      )
+  }
 
   // Overlay position: beside the column, flipped to the left near the end of the board.
   let overlayEl: React.ReactNode = null
@@ -331,31 +367,8 @@ export default function App() {
     el.scrollTo({ left: Math.max(0, (c.left + c.right) / 2 - el.clientWidth / 2), behavior: 'smooth' })
   }, [questionTargets, focusFret])
 
-  const activeWrong = activeTarget && round?.kind === 'identify' ? (round.wrong[key(activeTarget)] ?? []) : []
-  const lastSolved =
-    round?.kind === 'identify' && input === 'buttons' && !activeTarget && round.targets.length === 1 ? round.targets[0] : null
-
-  // Select with buttons: which frets / strings can still be tried.
-  const fretChoices = Array.from({ length: settings.maxFret - settings.minFret + 1 }, (_, i) => settings.minFret + i)
-  const stringChoices = TUNING.map((_, i) => i).reverse()
-  const tried = (s: number, f: number) =>
-    round?.kind === 'select' && [...round.found, ...round.wrong].some((p) => p.string === s && p.fret === f)
-  const pickerState = (s: number, f: number) => {
-    if (round?.kind !== 'select') return ''
-    if (round.found.some((p) => p.string === s && p.fret === f)) return 'correct'
-    if (round.wrong.some((p) => p.string === s && p.fret === f)) return 'wrong'
-    return ''
-  }
-  const pickBoard = (s: number | null, f: number | null) => {
-    if (s !== null && f !== null) {
-      pick(s, f)
-      setSelString(null)
-      setSelFret(null)
-    } else {
-      setSelString(s)
-      setSelFret(f)
-    }
-  }
+  const single = round?.kind === 'identify' && round.mode === 'identify-single' ? round.targets[0] : null
+  const singleWrong = single && round?.kind === 'identify' ? (round.wrong[key(single)] ?? []) : []
 
 
   return (
@@ -398,7 +411,8 @@ export default function App() {
 
         <p className="prompt">{prompt}</p>
 
-        <div className="board-scroll" ref={scrollRef}>
+        {input === 'board' ? (
+          <div className="board-scroll" ref={scrollRef}>
           <Fretboard
             tuning={TUNING}
             fretCount={FRET_COUNT}
@@ -413,6 +427,52 @@ export default function App() {
             {overlayEl}
           </Fretboard>
         </div>
+        ) : (
+          <div className="manual">
+            {rows.map((row, i) => {
+              const a = answerAt(i)
+              const locked = a.state === 'correct'
+              return (
+                <div key={`${round?.kind}-${i}`} className={`manual-row ${a.state}`}>
+                  <NoteChip pc={row.pc} sharps={settings.sharps} />
+                  <label>
+                    <span>String</span>
+                    <select
+                      value={a.string ?? ''}
+                      disabled={locked}
+                      onChange={(e) => setManual(i, { string: e.target.value === '' ? null : +e.target.value })}
+                    >
+                      <option value="">–</option>
+                      {STRING_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Fret</span>
+                    <select
+                      value={a.fret ?? ''}
+                      disabled={locked}
+                      onChange={(e) => setManual(i, { fret: e.target.value === '' ? null : +e.target.value })}
+                    >
+                      <option value="">–</option>
+                      {Array.from({ length: FRET_COUNT + 1 }, (_, f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="manual-state" aria-live="polite">
+                    {a.state === 'correct' ? '✓' : a.state === 'wrong' ? '✗' : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
 
         <div className="score-row">
           <span>
@@ -429,93 +489,22 @@ export default function App() {
           </button>
         </div>
 
-        {round?.kind === 'identify' && input === 'buttons' && (activeTarget || lastSolved) && (
+        {single && input === 'board' && (
           <div className="answers">
             {pool.map((pc) => {
-              const t = activeTarget ?? lastSolved!
-              const solvedHere = !activeTarget
-              const isAnswer = pcAt(TUNING, t.string, t.fret) === pc
+              const solved = round?.kind === 'identify' && round.solved.length > 0
+              const isAnswer = pcAt(TUNING, single.string, single.fret) === pc
               return (
                 <button
                   key={pc}
-                  className={`answer ${solvedHere && isAnswer ? 'correct' : activeWrong.includes(pc) ? 'wrong' : ''}`}
-                  disabled={solvedHere || activeWrong.includes(pc)}
-                  onClick={() => guess(t, pc)}
+                  className={`answer ${solved && isAnswer ? 'correct' : singleWrong.includes(pc) ? 'wrong' : ''}`}
+                  disabled={solved || singleWrong.includes(pc)}
+                  onClick={() => guess(single, pc)}
                 >
                   {nn(pc)}
                 </button>
               )
             })}
-          </div>
-        )}
-
-        {round?.kind === 'select' && input === 'buttons' && (
-          <div className="picker">
-            {round.mode !== 'select-string' && (
-              <div className="picker-row">
-                <span className="picker-label">String</span>
-                <div className="picker-buttons">
-                  {stringChoices.map((s) => {
-                    const dup = TUNING.filter((m) => pcOf(m) === pcOf(TUNING[s])).length > 1
-                    const label = `${dup ? (s === 0 ? 'low ' : 'high ') : ''}${nn(pcOf(TUNING[s]))}`
-                    if (round.mode === 'select-fret')
-                      return (
-                        <button
-                          key={s}
-                          className={`answer ${pickerState(s, round.fret)}`}
-                          disabled={done || tried(s, round.fret)}
-                          onClick={() => pick(s, round.fret)}
-                        >
-                          {label}
-                        </button>
-                      )
-                    return (
-                      <button
-                        key={s}
-                        className={`answer ${selString === s ? 'selected' : ''}`}
-                        disabled={done}
-                        onClick={() => pickBoard(selString === s ? null : s, selFret)}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            {round.mode !== 'select-fret' && (
-              <div className="picker-row">
-                <span className="picker-label">Fret</span>
-                <div className="picker-buttons frets">
-                  {fretChoices.map((f) => {
-                    if (round.mode === 'select-string')
-                      return (
-                        <button
-                          key={f}
-                          className={`answer ${pickerState(round.string, f)}`}
-                          disabled={done || tried(round.string, f)}
-                          onClick={() => pick(round.string, f)}
-                        >
-                          {f}
-                        </button>
-                      )
-                    return (
-                      <button
-                        key={f}
-                        className={`answer ${selFret === f ? 'selected' : ''}`}
-                        disabled={done || (selString !== null && tried(selString, f))}
-                        onClick={() => pickBoard(selString, selFret === f ? null : f)}
-                      >
-                        {f}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            {round.mode === 'select-board' && !done && (
-              <p className="muted picker-hint">Pick a string and a fret.</p>
-            )}
           </div>
         )}
 
@@ -526,7 +515,7 @@ export default function App() {
               {(
                 [
                   ['board', 'Fretboard'],
-                  ['buttons', mode.startsWith('select') ? 'String & fret' : 'Note buttons'],
+                  ['dropdowns', 'Dropdowns'],
                 ] as const
               ).map(([value, label]) => (
                 <button

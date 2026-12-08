@@ -9,8 +9,6 @@ export interface Dot {
   fret: number
   state: DotState
   label: string
-  /** The position currently being asked about (button input). */
-  active?: boolean
   onClick?: () => void
 }
 
@@ -131,7 +129,7 @@ export default function Fretboard(props: Props) {
 
       {dots.map((d) => {
         const style: CSSProperties = { left: centerX(d.fret), top: centerY(d.string, n) }
-        const cls = `dot ${d.state}${d.active ? ' active' : ''}`
+        const cls = `dot ${d.state}`
         return d.onClick ? (
           <button key={`${d.string}-${d.fret}`} className={cls} style={style} onClick={d.onClick} aria-label="Identify this note">
             {d.label}

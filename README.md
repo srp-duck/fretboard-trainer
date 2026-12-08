@@ -17,7 +17,7 @@ Wrong answers turn red and count as false; correct ones turn green. **Next** unl
 
 ## Settings
 
-- **Answer with** (per quiz): tap the fretboard, or use buttons. Select note uses string and fret buttons; Identify note uses note buttons, and per fret it goes through the strings one by one.
+- **Answer with** (per quiz): *Fretboard*, or *Dropdowns*, which hides the board and lists each note to place with a string and a fret dropdown. A row is checked as soon as both are chosen.
 - **Notes**: which notes can come up
 - **Frets**: the fret range to practise
 - **Accidentals**: spell black-key notes as flats or sharps (turn them on in Notes)

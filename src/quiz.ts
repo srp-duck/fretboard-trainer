@@ -9,18 +9,30 @@ export interface Settings {
   maxFret: number
   /** Spell accidentals as sharps instead of flats. */
   sharps: boolean
-  /** How each quiz is answered: on the fretboard, or with string/fret/note buttons. */
+  /** Per quiz: answer on the fretboard, or with string/fret dropdowns (fretboard hidden). */
   input: Partial<Record<Mode, InputMethod>>
 }
 
-export type InputMethod = 'board' | 'buttons'
+export type InputMethod = 'board' | 'dropdowns'
 
-export const DEFAULT_INPUT: Record<Mode, InputMethod> = {
-  'select-string': 'board',
-  'select-fret': 'board',
-  'select-board': 'board',
-  'identify-single': 'buttons',
-  'identify-fret': 'board',
+/** One note to place in dropdown mode, with the constraint the quiz puts on it. */
+export interface ManualRow {
+  pc: PitchClass
+  string?: number
+  fret?: number
+}
+
+export function manualRows(r: Round, tuning: number[]): ManualRow[] {
+  if (r.kind === 'identify') {
+    const sorted = [...r.targets].sort((a, b) => b.string - a.string)
+    return sorted.map((t) => ({
+      pc: pcAt(tuning, t.string, t.fret),
+      fret: r.mode === 'identify-fret' ? r.fret : undefined,
+    }))
+  }
+  if (r.mode === 'select-string') return [{ pc: r.pc, string: r.string }]
+  if (r.mode === 'select-fret') return r.targets.map(() => ({ pc: r.pc, fret: r.fret }))
+  return r.targets.map(() => ({ pc: r.pc }))
 }
 
 export interface Pos {

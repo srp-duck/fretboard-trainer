@@ -149,7 +149,8 @@ h1 {
 
 .prompt {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -312,7 +313,8 @@ h1 {
   background: var(--question);
   border-color: #b9e1ff;
   color: #fff;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  white-space: nowrap;
 }
 
 button.dot.question:hover {
@@ -329,17 +331,6 @@ button.dot.question:hover {
   background: var(--bad-soft);
   border-color: var(--bad);
   color: #7a2414;
-}
-
-.dot.question.active {
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9);
-  animation: pop 0.16s ease-out, pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.35);
-  }
 }
 
 @keyframes pop {
@@ -435,49 +426,63 @@ button.dot.question:hover {
   color: #13502d;
 }
 
-.picker .answer {
-  white-space: nowrap;
-}
-
-.answer.selected {
-  background: #e9f3f5;
-  color: var(--bg);
-}
-
-.picker {
+.manual {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-width: 560px;
 }
 
-.picker-row {
+.manual-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 2px solid transparent;
+  flex-wrap: wrap;
 }
 
-.picker-label {
-  width: 52px;
-  flex: none;
+.manual-row.correct {
+  border-color: var(--good);
+}
+
+.manual-row.wrong {
+  border-color: var(--bad);
+}
+
+.manual-row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--muted);
   font-weight: 600;
 }
 
-.picker-buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: 8px;
-  flex: 1;
-  max-width: 720px;
+.manual-row select {
+  min-width: 96px;
+  color: var(--text);
 }
 
-.picker-buttons.frets {
-  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+.manual-row select:disabled {
+  opacity: 0.8;
 }
 
-.picker-hint {
-  margin: 0;
-  font-size: 0.9rem;
+.manual-state {
+  margin-left: auto;
+  font-size: 1.3rem;
+  font-weight: 800;
+  width: 24px;
+  text-align: center;
+}
+
+.manual-row.correct .manual-state {
+  color: #7fe0a4;
+}
+
+.manual-row.wrong .manual-state {
+  color: #ff9a86;
 }
 
 .answers {
@@ -690,19 +695,5 @@ button.dot.question:hover {
 
   .setting-label {
     width: 100%;
-  }
-
-  .picker-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .picker-buttons {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .picker-buttons.frets {
-    grid-template-columns: repeat(5, 1fr);
   }
 }

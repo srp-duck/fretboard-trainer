@@ -22,14 +22,9 @@ export interface ManualRow {
   fret?: number
 }
 
-export function manualRows(r: Round, tuning: number[]): ManualRow[] {
-  if (r.kind === 'identify') {
-    const sorted = [...r.targets].sort((a, b) => b.string - a.string)
-    return sorted.map((t) => ({
-      pc: pcAt(tuning, t.string, t.fret),
-      fret: r.mode === 'identify-fret' ? r.fret : undefined,
-    }))
-  }
+export function manualRows(r: Round): ManualRow[] {
+  // Identify quizzes name notes instead (note buttons or note dropdowns), so they have no rows.
+  if (r.kind === 'identify') return []
   if (r.mode === 'select-string') return [{ pc: r.pc, string: r.string }]
   if (r.mode === 'select-fret') return r.targets.map(() => ({ pc: r.pc, fret: r.fret }))
   return r.targets.map(() => ({ pc: r.pc }))

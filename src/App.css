@@ -460,6 +460,19 @@ button.dot.question:hover {
   font-weight: 600;
 }
 
+.string-badge {
+  min-width: 72px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 2px solid;
+  display: grid;
+  place-items: center;
+  color: #172026;
+  font-weight: 750;
+  font-size: 0.9rem;
+}
+
 .manual-row select {
   min-width: 96px;
   color: var(--text);

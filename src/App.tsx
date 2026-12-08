@@ -138,10 +138,14 @@ export default function App() {
   const perFret = mode === 'identify-fret' || mode === 'select-fret'
   const nn = (pc: PitchClass) => noteName(pc, settings.sharps)
   const input: InputMethod = settings.input?.[mode] === 'dropdowns' ? 'dropdowns' : 'board'
-  const rows = round ? manualRows(round, TUNING) : []
+  const rows = round ? manualRows(round) : []
   const answerAt = (i: number): ManualAnswer => answers[i] ?? { string: null, fret: null, state: 'idle' }
   const done =
-    input === 'dropdowns' ? rows.length > 0 && rows.every((_, i) => answerAt(i).state === 'correct') : round ? isDone(round) : false
+    input === 'dropdowns' && round?.kind === 'select'
+      ? rows.length > 0 && rows.every((_, i) => answerAt(i).state === 'correct')
+      : round
+        ? isDone(round)
+        : false
 
   // Dropdown mode: check a row as soon as both string and fret are chosen.
   const setManual = (i: number, patch: Partial<Pick<ManualAnswer, 'string' | 'fret'>>) => {
@@ -174,7 +178,7 @@ export default function App() {
     const ok = pcAt(TUNING, target.string, target.fret) === pc
     mark(ok)
     if (ok) {
-      if (round.mode === 'identify-fret') setOverlay({ target, correctPc: pc })
+      if (round.mode === 'identify-fret' && input === 'board') setOverlay({ target, correctPc: pc })
       else setRound({ ...round, solved: [...round.solved, k] })
     } else {
       setRound({ ...round, wrong: { ...round.wrong, [k]: [...(round.wrong[k] ?? []), pc] } })
@@ -284,26 +288,22 @@ export default function App() {
     }
   }
 
-  if (input === 'dropdowns' && round?.kind === 'identify') {
-    prompt =
-      round.mode === 'identify-fret' ? (
-        <>
-          Fret {round.fret}: where is each note?
-        </>
-      ) : (
-        <>
-          Where is <NoteChip pc={rows[0].pc} sharps={settings.sharps} />?{' '}
-          <span className="muted">
-            frets {settings.minFret}–{settings.maxFret}
-          </span>
-        </>
-      )
+  if (input === 'dropdowns' && round?.kind === 'identify' && round.mode === 'identify-fret') {
+    prompt = <>Fret {round.fret}: name the note on each string</>
+  }
+  if (input === 'dropdowns' && round?.kind === 'identify' && round.mode === 'identify-single') {
+    const t = round.targets[0]
+    prompt = (
+      <>
+        Which note is on the <b>{stringName(TUNING, t.string)}</b>, <b>fret {t.fret}</b>?
+      </>
+    )
   }
 
   // Progress for quizzes with several notes to answer: shown on the Next button instead of the badge.
-  const total = input === 'dropdowns' ? rows.length : round?.kind === 'select' && !round.needAll ? 1 : (round?.targets.length ?? 0)
+  const total = input === 'dropdowns' && round?.kind === 'select' ? rows.length : round?.kind === 'select' && !round.needAll ? 1 : (round?.targets.length ?? 0)
   const answered =
-    input === 'dropdowns'
+    input === 'dropdowns' && round?.kind === 'select'
       ? rows.filter((_, i) => answerAt(i).state === 'correct').length
       : round?.kind === 'identify'
         ? round.solved.length
@@ -425,6 +425,45 @@ export default function App() {
         </div>
         ) : (
           <div className="manual">
+            {round?.kind === 'identify' &&
+              round.mode === 'identify-fret' &&
+              [...round.targets]
+                .sort((a, b) => a.string - b.string)
+                .map((t) => {
+                  const k = key(t)
+                  const solved = round.solved.includes(k)
+                  const wrong = round.wrong[k] ?? []
+                  const answer = pcAt(TUNING, t.string, t.fret)
+                  const value = solved ? answer : (wrong[wrong.length - 1] ?? null)
+                  const state = solved ? 'correct' : value !== null ? 'wrong' : 'idle'
+                  const c = noteColor(pcOf(TUNING[t.string]))
+                  return (
+                    <div key={k} className={`manual-row ${state}`}>
+                      <span className="string-badge" style={{ background: c.fill, borderColor: c.border }}>
+                        {STRING_OPTIONS[t.string].label}
+                      </span>
+                      <span className="muted">fret {t.fret}</span>
+                      <label>
+                        <span>Note</span>
+                        <select
+                          value={value ?? ''}
+                          disabled={solved}
+                          onChange={(e) => e.target.value !== '' && guess(t, +e.target.value)}
+                        >
+                          <option value="">–</option>
+                          {pool.map((pc) => (
+                            <option key={pc} value={pc} disabled={!solved && wrong.includes(pc) && pc !== value}>
+                              {nn(pc)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <span className="manual-state" aria-live="polite">
+                        {state === 'correct' ? '✓' : state === 'wrong' ? '✗' : ''}
+                      </span>
+                    </div>
+                  )
+                })}
             {rows.map((row, i) => {
               const a = answerAt(i)
               const locked = a.state === 'correct'
@@ -485,7 +524,7 @@ export default function App() {
           </button>
         </div>
 
-        {single && input === 'board' && (
+        {single && (
           <div className="answers">
             {pool.map((pc) => {
               const solved = round?.kind === 'identify' && round.solved.length > 0

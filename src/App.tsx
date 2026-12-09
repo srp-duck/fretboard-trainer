@@ -36,7 +36,7 @@ const TITLES: Record<Mode, string> = {
   free: 'Free practise',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {} }
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random' }
 const STORE = 'fretboard-trainer.v3'
 const NAV_STORE = 'fretboard-trainer.nav-open'
 
@@ -135,7 +135,15 @@ export default function App() {
   const changeSettings = (patch: Partial<Settings>) => {
     const s = { ...settings, ...patch }
     setSettings(s)
-    start(mode, s, round)
+    // Switching the answer method keeps the current question.
+    if ('input' in patch) {
+      setFeedback(null)
+      setOverlay(null)
+      setAnswers([])
+      return
+    }
+    // Switching fret order restarts from the first fret.
+    start(mode, s, 'fretOrder' in patch ? null : round)
   }
   const next = () => start(mode, settings, round)
 
@@ -646,6 +654,29 @@ export default function App() {
             </select>
           </div>
             </>
+          )}
+          {mode === 'identify-fret' && (
+            <div className="setting">
+              <span className="setting-label">Fret order</span>
+              <div className="segmented" role="radiogroup" aria-label="Fret order">
+                {(
+                  [
+                    ['random', 'Random'],
+                    ['ascending', 'In order'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={settings.fretOrder === value}
+                    className={settings.fretOrder === value ? 'on' : ''}
+                    onClick={() => changeSettings({ fretOrder: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           <div className="setting">
             <span className="setting-label">Accidentals</span>

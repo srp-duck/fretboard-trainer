@@ -11,6 +11,8 @@ export interface Settings {
   sharps: boolean
   /** Per quiz: answer on the fretboard, or with string/fret dropdowns (fretboard hidden). */
   input: Partial<Record<Mode, InputMethod>>
+  /** Identify per fret: pick frets at random, or go through them in order. */
+  fretOrder: 'random' | 'ascending'
 }
 
 export type InputMethod = 'board' | 'dropdowns'
@@ -92,7 +94,9 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   // The per-fret modes never ask about open strings; identifying per fret also skips
   // fret 12, which is just the open strings again.
   if (mode === 'identify-fret' || mode === 'select-fret') {
-    const fretted = cands.filter((c) => c.fret > 0 && !(mode === 'identify-fret' && c.fret === 12))
+    // In order, frets 1 to 12 are all included.
+    const skip12 = mode === 'identify-fret' && s.fretOrder !== 'ascending'
+    const fretted = cands.filter((c) => c.fret > 0 && !(skip12 && c.fret === 12))
     cands.length = 0
     cands.push(...fretted)
   }
@@ -105,8 +109,15 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   }
 
   if (mode === 'identify-fret') {
-    const frets = [...new Set(cands.map((c) => c.fret))]
-    const fret = pickFresh(frets, (f) => prev?.mode === mode && prev.fret === f)
+    const frets = [...new Set(cands.map((c) => c.fret))].sort((a, b) => a - b)
+    let fret: number
+    if (s.fretOrder === 'ascending') {
+      // Next fret up from the last one, starting again at the lowest after the top.
+      const last = prev?.mode === mode ? prev.fret : -1
+      fret = frets.find((f) => f > last) ?? frets[0]
+    } else {
+      fret = pickFresh(frets, (f) => prev?.mode === mode && prev.fret === f)
+    }
     // Random order, so the dropdown list doesn't always run string by string.
     const targets = shuffle(cands.filter((c) => c.fret === fret))
     return { kind: 'identify', mode, fret, targets, solved: [], wrong: {} }

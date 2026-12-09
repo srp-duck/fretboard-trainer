@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import FreePractice from './FreePractice'
+import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from './games'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
 import { isDone, key, manualRows, newRound, notePool, samePos, type InputMethod, type Mode, type Pos, type Round, type Settings } from './quiz'
@@ -61,6 +62,7 @@ function NoteChip({ pc, sharps }: { pc: PitchClass; sharps: boolean }) {
 
 const ICONS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
+  game: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-3.9 3.2L1.7 14a3 3 0 0 0 5.4 2.2L9 14h6l1.9 2.2A3 3 0 0 0 22.3 14l-1.1-5.8A4 4 0 0 0 17.3 5z',
   cog: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   collapse: 'M15 6l-6 6 6 6',
   close: 'M6 6l12 12M18 6L6 18',
@@ -87,6 +89,20 @@ const STRING_OPTIONS = STANDARD_GUITAR.tuning.map((m, i, all) => {
   return { value: i, label: dup ? `${name} (${i === 0 ? 'low' : 'high'})` : name }
 })
 
+interface Game {
+  startedAt: number
+  done: number
+  right: number
+  wrong: number
+  mistakes: number
+  /** Wrong tries per note (key) that hasn't been answered yet. */
+  misses: Record<string, number>
+}
+
+function formatTime(sec: number) {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
 interface Overlay {
   target: Pos
   correctPc: PitchClass | null
@@ -102,6 +118,10 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [answers, setAnswers] = useState<ManualAnswer[]>([])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [game, setGame] = useState<Game | null>(null)
+  const [gamePanel, setGamePanel] = useState<'closed' | 'menu' | 'result'>('closed')
+  const [lastResult, setLastResult] = useState<GameResult | null>(null)
+  const [history, setHistory] = useState<GameResult[]>(loadGames)
   useEffect(() => {
     if (!settingsOpen) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSettingsOpen(false)
@@ -129,6 +149,7 @@ export default function App() {
   }, [])
 
   const changeMode = (m: Mode) => {
+    setGame(null)
     setMode(m)
     start(m, settings, null)
   }
@@ -147,10 +168,57 @@ export default function App() {
   }
   const next = () => start(mode, settings, round)
 
-  const mark = (ok: boolean) => {
+  // k identifies the note being answered, so a game can tell first-try answers apart.
+  const mark = (ok: boolean, k = '_') => {
     setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 }))
     setFeedback(ok ? 'correct' : 'wrong')
+    if (!game) return
+    const misses = { ...game.misses }
+    if (!ok) {
+      misses[k] = (misses[k] ?? 0) + 1
+      setGame({ ...game, misses, mistakes: game.mistakes + 1 })
+      return
+    }
+    const firstTry = !misses[k]
+    delete misses[k]
+    const g = { ...game, misses, done: game.done + 1, right: game.right + (firstTry ? 1 : 0), wrong: game.wrong + (firstTry ? 0 : 1) }
+    if (g.done < GAME_LENGTH) {
+      setGame(g)
+      return
+    }
+    // Game over after 50 notes: save the result and show it.
+    const result: GameResult = {
+      date: new Date().toISOString(),
+      mode,
+      input: settings.input?.[mode] === 'dropdowns' ? 'dropdowns' : 'board',
+      right: g.right,
+      wrong: g.wrong,
+      mistakes: g.mistakes,
+      seconds: Math.round((Date.now() - g.startedAt) / 1000),
+    }
+    saveGame(result)
+    setHistory(loadGames())
+    setLastResult(result)
+    setGame(null)
+    setGamePanel('result')
   }
+
+  const startGame = () => {
+    setGame({ startedAt: Date.now(), done: 0, right: 0, wrong: 0, mistakes: 0, misses: {} })
+    setElapsed(0)
+    setScore({ correct: 0, wrong: 0 })
+    setGamePanel('closed')
+    start(mode, settings, null)
+  }
+
+  // Game clock.
+  const [elapsed, setElapsed] = useState(0)
+  const gameStart = game?.startedAt ?? null
+  useEffect(() => {
+    if (gameStart === null) return
+    const t = setInterval(() => setElapsed(Math.round((Date.now() - gameStart) / 1000)), 1000)
+    return () => clearInterval(t)
+  }, [gameStart])
 
   const pool = notePool(settings)
   const perFret = mode === 'identify-fret' || mode === 'select-fret'
@@ -181,7 +249,7 @@ export default function App() {
         cur.fret <= settings.maxFret &&
         !usedElsewhere
       cur.state = ok ? 'correct' : 'wrong'
-      mark(ok)
+      mark(ok, `row${i}`)
     }
     const next = rows.map((_, j) => answerAt(j))
     next[i] = cur
@@ -194,7 +262,7 @@ export default function App() {
     const k = key(target)
     if (round.solved.includes(k)) return
     const ok = pcAt(TUNING, target.string, target.fret) === pc
-    mark(ok)
+    mark(ok, k)
     if (ok) {
       if (round.mode === 'identify-fret' && input === 'board') setOverlay({ target, correctPc: pc })
       else setRound({ ...round, solved: [...round.solved, k] })
@@ -431,10 +499,35 @@ export default function App() {
           <div className={`feedback ${perFret || multi || mode === 'free' ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
+          {mode !== 'free' && (
+            <button
+              className={`icon-button game-button ${game ? 'on' : ''}`}
+              onClick={() => setGamePanel('menu')}
+              aria-label="Game"
+              title="Game: 50 notes"
+            >
+              <Icon name="game" />
+            </button>
+          )}
           <button className="icon-button settings-button" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
             <Icon name="cog" />
           </button>
         </div>
+
+        {game && (
+          <div className="game-bar" aria-live="polite">
+            <b>Game</b>
+            <span>
+              note {Math.min(game.done + 1, GAME_LENGTH)} of {GAME_LENGTH}
+            </span>
+            <span className="good">✓ {game.right}</span>
+            <span className="bad">✗ {game.wrong}</span>
+            <span className="muted">{formatTime(elapsed)}</span>
+            <button className="pill stop" onClick={() => setGame(null)}>
+              Stop
+            </button>
+          </div>
+        )}
 
         {mode === 'free' ? (
           <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
@@ -576,6 +669,91 @@ export default function App() {
           </div>
         )}
           </>
+        )}
+
+        {gamePanel !== 'closed' && (
+          <div className="settings-backdrop" onClick={() => setGamePanel('closed')}>
+            <section className="settings game-panel" role="dialog" aria-label="Game" onClick={(e) => e.stopPropagation()}>
+              <div className="settings-head">
+                <h2>{gamePanel === 'result' ? 'Game over' : 'Game'}</h2>
+                <button className="close" onClick={() => setGamePanel('closed')} aria-label="Close">
+                  <Icon name="close" />
+                </button>
+              </div>
+              {gamePanel === 'result' && lastResult ? (
+                <div className="game-result">
+                  <div>
+                    <b className="good">{lastResult.right}</b>
+                    <span>right</span>
+                  </div>
+                  <div>
+                    <b className="bad">{lastResult.wrong}</b>
+                    <span>wrong</span>
+                  </div>
+                  <div>
+                    <b>{formatTime(lastResult.seconds)}</b>
+                    <span>time</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="muted game-intro">
+                  {GAME_LENGTH} notes in <b>{TITLES[mode]}</b> with your current settings. A note counts as right if you get it on the
+                  first try.
+                </p>
+              )}
+              <div className="row-buttons">
+                <button className="pill next" onClick={startGame}>
+                  {game ? 'Restart game' : gamePanel === 'result' ? 'Play again' : 'Start game'}
+                </button>
+              </div>
+              <h3 className="history-title">Past games</h3>
+              {history.length === 0 ? (
+                <p className="muted">No games yet.</p>
+              ) : (
+                <>
+                  <table className="history">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Quiz</th>
+                        <th>Right</th>
+                        <th>Wrong</th>
+                        <th>Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...history]
+                        .reverse()
+                        .slice(0, 30)
+                        .map((g) => (
+                          <tr key={g.date} className={g.mode === mode ? '' : 'other'}>
+                            <td>
+                              {new Date(g.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{' '}
+                              {new Date(g.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                            </td>
+                            <td>{TITLES[g.mode]}</td>
+                            <td className="good">{g.right}</td>
+                            <td className="bad">{g.wrong}</td>
+                            <td>{formatTime(g.seconds)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                  <button
+                    className="link-button"
+                    onClick={() => {
+                      if (window.confirm('Delete all past game results?')) {
+                        clearGames()
+                        setHistory([])
+                      }
+                    }}
+                  >
+                    Clear history
+                  </button>
+                </>
+              )}
+            </section>
+          </div>
         )}
 
         {settingsOpen && (

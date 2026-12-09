@@ -17,6 +17,10 @@ Learn the notes on a 6-string guitar in standard tuning. Live at https://srp-duc
 
 Wrong answers turn red and count as false; correct ones turn green. **Next** unlocks once the question is solved.
 
+## Game
+
+On every quiz page the 🎮 button (next to ⚙) starts a 50-note game. A note counts as right if you get it on the first try. Results (date, quiz, right, wrong, time) are saved in your browser and listed under *Past games*.
+
 ## Settings
 
 - **Answer with** (per quiz): *Fretboard*, or *Dropdowns*, which hides the board and lists each note to place with a string and a fret dropdown. A row is checked as soon as both are chosen.

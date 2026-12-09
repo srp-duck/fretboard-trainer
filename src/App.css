@@ -321,6 +321,14 @@ button.dot.question:hover {
   transform: scale(1.08);
 }
 
+.dot.note {
+  cursor: pointer;
+}
+
+.dot.note.active {
+  box-shadow: 0 0 0 3px #e9f3f5;
+}
+
 .dot.correct {
   background: var(--good-soft);
   border-color: var(--good);

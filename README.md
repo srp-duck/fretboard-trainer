@@ -4,6 +4,8 @@ Learn the notes on a 6-string guitar in standard tuning. Live at https://srp-duc
 
 ## Modes
 
+**Free practise**: tap any fret on any string to see its note (tap again to hide it).
+
 **Select note** (you're given a note, you tap where it is)
 - *per string*: find the note on one highlighted string
 - *per fret*: find the note in one highlighted fret

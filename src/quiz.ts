@@ -1,6 +1,6 @@
 import { pcAt, type PitchClass } from './music'
 
-export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret'
+export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free'
 
 export interface Settings {
   /** Notes chosen in the Notes row. */
@@ -83,6 +83,7 @@ function pickFresh<T>(items: T[], isRepeat: (t: T) => boolean): T {
 }
 
 export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round | null): Round | null {
+  if (mode === 'free') return null
   const pool = notePool(s)
   const cands: Pos[] = []
   for (let string = 0; string < tuning.length; string++)

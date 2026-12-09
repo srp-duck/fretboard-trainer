@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
+import FreePractice from './FreePractice'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
 import { isDone, key, manualRows, newRound, notePool, samePos, type InputMethod, type Mode, type Pos, type Round, type Settings } from './quiz'
@@ -32,6 +33,7 @@ const TITLES: Record<Mode, string> = {
   'select-board': 'Select note on the complete board',
   'identify-single': 'Identify single note',
   'identify-fret': 'Identify note per fret',
+  free: 'Free practise',
 }
 
 const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {} }
@@ -390,6 +392,16 @@ export default function App() {
           </button>
           <div className="brand">Fretboard Trainer</div>
         </div>
+        {navOpen && (
+          <div className="mode-group">
+            <h2>Explore</h2>
+            <div className="mode-items">
+              <button className={`pill ${mode === 'free' ? 'on' : ''}`} onClick={() => changeMode('free')}>
+                free practise
+              </button>
+            </div>
+          </div>
+        )}
         {navOpen &&
           MODES.map((g) => (
           <div key={g.group} className="mode-group">
@@ -408,7 +420,7 @@ export default function App() {
       <main>
         <div className="title-row">
           <h1>{TITLES[mode]}</h1>
-          <div className={`feedback ${perFret || multi ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
+          <div className={`feedback ${perFret || multi || mode === 'free' ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
           <button className="icon-button settings-button" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
@@ -416,6 +428,10 @@ export default function App() {
           </button>
         </div>
 
+        {mode === 'free' ? (
+          <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
+        ) : (
+          <>
         <p className="prompt">{prompt}</p>
 
         {input === 'board' ? (
@@ -551,6 +567,8 @@ export default function App() {
             })}
           </div>
         )}
+          </>
+        )}
 
         {settingsOpen && (
           <div className="settings-backdrop" onClick={() => setSettingsOpen(false)}>
@@ -561,6 +579,8 @@ export default function App() {
                   <Icon name="close" />
                 </button>
               </div>
+          {mode !== 'free' && (
+            <>
           <div className="setting">
             <span className="setting-label">Answer with</span>
             <div className="segmented" role="radiogroup" aria-label="Answer with">
@@ -625,6 +645,8 @@ export default function App() {
               ))}
             </select>
           </div>
+            </>
+          )}
           <div className="setting">
             <span className="setting-label">Accidentals</span>
             <div className="segmented" role="radiogroup" aria-label="Accidentals">

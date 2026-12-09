@@ -2,13 +2,18 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { G, boardWidth, centerX, centerY, column, rowOf } from './geometry'
 import { noteColor, noteName, pcOf } from './music'
 
-export type DotState = 'question' | 'correct' | 'wrong'
+export type DotState = 'question' | 'correct' | 'wrong' | 'note'
 
 export interface Dot {
   string: number
   fret: number
   state: DotState
   label: string
+  /** Custom colours (used for plain note dots). */
+  fill?: string
+  border?: string
+  /** Highlight ring, e.g. the most recently tapped note. */
+  active?: boolean
   onClick?: () => void
 }
 
@@ -129,10 +134,14 @@ export default function Fretboard(props: Props) {
         )}
 
       {dots.map((d) => {
-        const style: CSSProperties = { left: centerX(d.fret), top: centerY(d.string, n) }
-        const cls = `dot ${d.state}`
+        const style: CSSProperties = {
+          left: centerX(d.fret),
+          top: centerY(d.string, n),
+          ...(d.fill ? { background: d.fill, borderColor: d.border, color: '#172026' } : {}),
+        }
+        const cls = `dot ${d.state}${d.active ? ' active' : ''}`
         return d.onClick ? (
-          <button key={`${d.string}-${d.fret}`} className={cls} style={style} onClick={d.onClick} aria-label="Identify this note">
+          <button key={`${d.string}-${d.fret}`} className={cls} style={style} onClick={d.onClick} aria-label={d.state === 'note' ? `Hide ${d.label}` : 'Identify this note'}>
             {d.label}
           </button>
         ) : (

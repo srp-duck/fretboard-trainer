@@ -25,6 +25,8 @@ interface Props {
   dots: Dot[]
   highlightFret?: number
   highlightString?: number
+  /** Strings in play; the others are dimmed. Missing means all. */
+  activeStrings?: number[]
   canPick?: (string: number, fret: number) => boolean
   onPick?: (string: number, fret: number) => void
   children?: ReactNode
@@ -34,7 +36,7 @@ const SINGLE_INLAYS = [3, 5, 7, 9, 15, 17, 19, 21]
 const DOUBLE_INLAYS = [12, 24]
 
 export default function Fretboard(props: Props) {
-  const { tuning, fretCount, minFret, maxFret, dots, highlightFret, highlightString, canPick, onPick, children } = props
+  const { tuning, fretCount, minFret, maxFret, dots, highlightFret, highlightString, activeStrings, canPick, onPick, children } = props
   const n = tuning.length
   const width = boardWidth(fretCount)
   const boardH = n * G.row
@@ -96,12 +98,23 @@ export default function Fretboard(props: Props) {
               className={`string ${wound ? 'wound' : 'plain'}`}
               style={{ top: centerY(s, n) - thick / 2, height: thick, left: G.label - 4, width: width - G.label + 4 }}
             />
-            <div className="string-label" style={{ top: centerY(s, n) - 15, background: c.fill, borderColor: c.border }}>
+            <div className={`string-label${activeStrings && !activeStrings.includes(s) ? ' off' : ''}`} style={{ top: centerY(s, n) - 15, background: c.fill, borderColor: c.border }}>
               {noteName(pc)}
             </div>
           </Fragment>
         )
       })}
+
+      {activeStrings &&
+        strings
+          .filter((s) => !activeStrings.includes(s))
+          .map((s) => (
+            <div
+              key={`off-${s}`}
+              className="string-off"
+              style={{ top: rowOf(s, n) * G.row, height: G.row, left: G.label + G.open, width: width - G.label - G.open }}
+            />
+          ))}
 
       {frets
         .filter((f) => f < minFret || f > maxFret)

@@ -13,6 +13,8 @@ export interface Settings {
   input: Partial<Record<Mode, InputMethod>>
   /** Identify per fret: pick frets at random, or go through them in order. */
   fretOrder: 'random' | 'ascending'
+  /** Strings to practise (indices into the tuning, 0 = low E). Missing means all. */
+  strings?: number[]
 }
 
 export type InputMethod = 'board' | 'dropdowns'
@@ -88,9 +90,11 @@ export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round 
   if (mode === 'free') return null
   const pool = notePool(s)
   const cands: Pos[] = []
-  for (let string = 0; string < tuning.length; string++)
+  for (let string = 0; string < tuning.length; string++) {
+    if (s.strings && !s.strings.includes(string)) continue
     for (let fret = s.minFret; fret <= s.maxFret; fret++)
       if (pool.includes(pcAt(tuning, string, fret))) cands.push({ string, fret })
+  }
   // The per-fret modes never ask about open strings; identifying per fret also skips
   // fret 12, which is just the open strings again.
   if (mode === 'identify-fret' || mode === 'select-fret') {

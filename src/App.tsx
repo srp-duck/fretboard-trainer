@@ -221,6 +221,7 @@ export default function App() {
   }, [gameStart])
 
   const pool = notePool(settings)
+  const activeStrings = settings.strings ?? TUNING.map((_, i) => i)
   const perFret = mode === 'identify-fret' || mode === 'select-fret'
   const nn = (pc: PitchClass) => noteName(pc, settings.sharps)
   const input: InputMethod = settings.input?.[mode] === 'dropdowns' ? 'dropdowns' : 'board'
@@ -348,6 +349,7 @@ export default function App() {
     round.wrong.forEach((p) => dots.push({ ...p, state: 'wrong', label: nn(pcAt(TUNING, p.string, p.fret)) }))
     const taken = (s: number, f: number) => dots.some((d) => d.string === s && d.fret === f)
     const inRange = (f: number) => f >= settings.minFret && f <= settings.maxFret
+    const onString = (s: number) => activeStrings.includes(s)
     if (round.mode === 'select-string') {
       highlightString = round.string
       canPick = (s, f) => !done && s === round.string && inRange(f) && !taken(s, f)
@@ -358,14 +360,14 @@ export default function App() {
       )
     } else if (round.mode === 'select-fret') {
       highlightFret = round.fret
-      canPick = (s, f) => !done && f === round.fret && !taken(s, f)
+      canPick = (s, f) => !done && f === round.fret && onString(s) && !taken(s, f)
       prompt = (
         <>
           Find <NoteChip pc={round.pc} sharps={settings.sharps} /> on fret {round.fret}
         </>
       )
     } else {
-      canPick = (s, f) => !done && inRange(f) && !taken(s, f)
+      canPick = (s, f) => !done && inRange(f) && onString(s) && !taken(s, f)
       prompt = (
         <>
           Find every <NoteChip pc={round.pc} sharps={settings.sharps} />
@@ -545,6 +547,7 @@ export default function App() {
             dots={dots}
             highlightFret={highlightFret}
             highlightString={highlightString}
+            activeStrings={activeStrings}
             canPick={canPick}
             onPick={round?.kind === 'select' ? pick : undefined}
           >
@@ -604,7 +607,7 @@ export default function App() {
                       onChange={(e) => setManual(i, { string: e.target.value === '' ? null : +e.target.value })}
                     >
                       <option value="">–</option>
-                      {STRING_OPTIONS.map((o) => (
+                      {STRING_OPTIONS.filter((o) => activeStrings.includes(o.value)).map((o) => (
                         <option key={o.value} value={o.value}>
                           {o.label}
                         </option>
@@ -807,6 +810,31 @@ export default function App() {
                   </button>
                 )
               })}
+            </div>
+          </div>
+          <div className="setting">
+            <span className="setting-label">Strings</span>
+            <div className="chips">
+              {TUNING.map((_, i) => i)
+                .reverse()
+                .map((i) => {
+                  const on = activeStrings.includes(i)
+                  return (
+                    <button
+                      key={i}
+                      className={`note-toggle string-toggle ${on ? 'on' : ''}`}
+                      aria-pressed={on}
+                      aria-label={`${stringName(TUNING, i)} ${on ? 'on' : 'off'}`}
+                      onClick={() => {
+                        const strings = on ? activeStrings.filter((x) => x !== i) : [...activeStrings, i].sort((a, b) => a - b)
+                        if (strings.length) changeSettings({ strings })
+                      }}
+                    >
+                      {STRING_OPTIONS[i].label.replace(' (low)', '').replace(' (high)', '')}
+                      <small>{i === 0 ? 'low' : i === TUNING.length - 1 ? 'high' : ''}</small>
+                    </button>
+                  )
+                })}
             </div>
           </div>
           <div className="setting">

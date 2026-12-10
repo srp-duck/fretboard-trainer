@@ -25,6 +25,7 @@ On every quiz page the 🎮 button (next to ⚙) starts a 50-note game. A note c
 
 - **Answer with** (per quiz): *Fretboard*, or *Dropdowns*, which hides the board and lists each note to place with a string and a fret dropdown. A row is checked as soon as both are chosen.
 - **Notes**: which notes can come up
+- **Strings**: which strings to practise (applies to every quiz and the game)
 - **Frets**: the fret range to practise
 - **Accidentals**: spell black-key notes as flats or sharps (turn them on in Notes)
 

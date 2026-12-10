@@ -276,6 +276,36 @@ h1 {
   font-size: 0.85rem;
 }
 
+.string-off {
+  top: 0;
+  background: rgba(8, 20, 25, 0.55);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.string-label.off {
+  opacity: 0.35;
+}
+
+.string-toggle {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  gap: 1px;
+}
+
+.string-toggle small {
+  font-size: 0.55rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.string-toggle small:empty {
+  display: none;
+}
+
 .out-of-range {
   top: 0;
   background: rgba(8, 20, 25, 0.62);

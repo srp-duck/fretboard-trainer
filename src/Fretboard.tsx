@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { G, boardWidth, centerX, centerY, column, rowOf } from './geometry'
 import { noteColor, noteName, pcOf } from './music'
+import TimerRing from './TimerRing'
 
 export type DotState = 'question' | 'correct' | 'wrong' | 'note'
 
@@ -14,6 +15,9 @@ export interface Dot {
   border?: string
   /** Highlight ring, e.g. the most recently tapped note. */
   active?: boolean
+  /** Countdown ring around the dot, in seconds; timerKey restarts it. */
+  timer?: number
+  timerKey?: number
   onClick?: () => void
 }
 
@@ -160,6 +164,7 @@ export default function Fretboard(props: Props) {
         ) : (
           <div key={`${d.string}-${d.fret}`} className={cls} style={style}>
             {d.label}
+            {d.timer ? <TimerRing key={d.timerKey} seconds={d.timer} /> : null}
           </div>
         )
       })}

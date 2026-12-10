@@ -21,6 +21,8 @@ Wrong answers turn red and count as false; correct ones turn green. **Next** unl
 
 On every quiz page the 🎮 button (next to ⚙) starts a 50-note game. A note counts as right if you get it on the first try. Results (date, quiz, right, wrong, time) are saved in your browser and listed under *Past games*.
 
+In *Identify single note* each game note has a 5-second limit, shown as a red ring around the **?**. No answer in time counts as wrong.
+
 ## Settings
 
 - **Answer with** (per quiz): *Fretboard*, or *Dropdowns*, which hides the board and lists each note to place with a string and a fret dropdown. A row is checked as soon as both are chosen.

@@ -5,6 +5,7 @@ import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from '.
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
 import { isDone, key, manualRows, newRound, notePool, samePos, type InputMethod, type Mode, type Pos, type Round, type Settings } from './quiz'
+import TimerRing from './TimerRing'
 import './App.css'
 
 const TUNING = STANDARD_GUITAR.tuning
@@ -99,6 +100,9 @@ interface Game {
   misses: Record<string, number>
 }
 
+/** Seconds per note in a game of "identify single note". */
+const NOTE_TIME_LIMIT = 5
+
 function formatTime(sec: number) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 }
@@ -141,8 +145,12 @@ export default function App() {
     localStorage.setItem(STORE, JSON.stringify({ mode, settings }))
   }, [mode, settings])
 
+  const [roundNo, setRoundNo] = useState(0)
+  const [timedOut, setTimedOut] = useState(false)
   const start = useCallback((m: Mode, s: Settings, prev: Round | null) => {
     setRound(newRound(m, TUNING, s, prev))
+    setRoundNo((n) => n + 1)
+    setTimedOut(false)
     setFeedback(null)
     setOverlay(null)
     setAnswers([])
@@ -181,7 +189,11 @@ export default function App() {
     }
     const firstTry = !misses[k]
     delete misses[k]
-    const g = { ...game, misses, done: game.done + 1, right: game.right + (firstTry ? 1 : 0), wrong: game.wrong + (firstTry ? 0 : 1) }
+    finishNote({ ...game, misses, done: game.done + 1, right: game.right + (firstTry ? 1 : 0), wrong: game.wrong + (firstTry ? 0 : 1) })
+  }
+
+  // A game note is finished: count it, and end the game after 50 notes.
+  const finishNote = (g: Game) => {
     if (g.done < GAME_LENGTH) {
       setGame(g)
       return
@@ -282,6 +294,30 @@ export default function App() {
     return () => clearTimeout(t)
   }, [overlay])
 
+  // Game in "identify single note": 5 seconds per note, then it counts as wrong.
+  const timed = !!game && mode === 'identify-single' && round?.kind === 'identify'
+  const timerRunning = timed && !timedOut && round?.kind === 'identify' && round.solved.length === 0
+  const timeUp = () => {
+    if (!game || round?.kind !== 'identify') return
+    const k = key(round.targets[0])
+    setTimedOut(true)
+    setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
+    setFeedback('wrong')
+    setRound({ ...round, solved: [k] })
+    const misses = { ...game.misses }
+    delete misses[k]
+    finishNote({ ...game, misses, done: game.done + 1, wrong: game.wrong + 1 })
+  }
+  const timeUpRef = useRef(timeUp)
+  useEffect(() => {
+    timeUpRef.current = timeUp
+  })
+  useEffect(() => {
+    if (!timerRunning) return
+    const t = setTimeout(() => timeUpRef.current(), NOTE_TIME_LIMIT * 1000)
+    return () => clearTimeout(t)
+  }, [timerRunning, roundNo])
+
   // Select: click on the board.
   const pick = (string: number, fret: number) => {
     if (!round || round.kind !== 'select' || done) return
@@ -319,8 +355,9 @@ export default function App() {
       const solved = round.solved.includes(key(t))
       dots.push({
         ...t,
-        state: solved ? 'correct' : 'question',
+        state: solved ? (timedOut ? 'wrong' : 'correct') : 'question',
         label: solved ? nn(pcAt(TUNING, t.string, t.fret)) : '?',
+        ...(timerRunning ? { timer: NOTE_TIME_LIMIT, timerKey: roundNo } : {}),
         onClick:
           round.mode === 'identify-fret' && !solved && !overlay?.correctPc
             ? () => setOverlay({ target: t, correctPc: null })
@@ -384,6 +421,11 @@ export default function App() {
     prompt = (
       <>
         Which note is on the <b>{stringName(TUNING, t.string)}</b>, <b>fret {t.fret}</b>?
+        {timerRunning && (
+          <span className="inline-timer">
+            ?<TimerRing key={roundNo} seconds={NOTE_TIME_LIMIT} />
+          </span>
+        )}
       </>
     )
   }
@@ -499,7 +541,7 @@ export default function App() {
         <div className="title-row">
           <h1>{TITLES[mode]}</h1>
           <div className={`feedback ${perFret || multi || mode === 'free' ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
-            {feedback === 'correct' ? 'Correct ✓' : feedback === 'wrong' ? 'Wrong ✗' : ''}
+            {feedback === 'correct' ? 'Correct ✓' : timedOut ? 'Time’s up ✗' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
           {mode !== 'free' && (
             <button

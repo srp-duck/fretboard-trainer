@@ -70,18 +70,91 @@ export function scaleOn(rootPc: PitchClass, type: ScaleType): Scale {
 export const scaleTitle = (s: Scale) => `${spelledName(s.root)} ${s.type}`
 
 /**
- * The 12 answer choices, one per pitch class from C: notes of the scale keep their scale
- * spelling (e.g. E♯ in F♯ major), the others follow the key (sharps in sharp keys, else flats).
+ * The 12 answer choices, one per pitch class, starting from the root: notes of the
+ * answer keep their spelling (e.g. E♯ in F♯ major), the others follow the key
+ * (sharps in sharp keys, else flats).
  */
-export function answerChoices(s: Scale): { pc: PitchClass; name: string }[] {
-  const sharpKey = s.notes.some((n) => n.acc > 0)
+export function answerChoices(root: Spelled, notes: Spelled[], sharpKey: boolean): { pc: PitchClass; name: string }[] {
   const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
   const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
-  return Array.from({ length: 12 }, (_, pc) => {
-    const inScale = s.notes.find((n) => pcOfSpelled(n) === pc)
-    return { pc, name: inScale ? spelledName(inScale) : (sharpKey ? SHARP : FLAT)[pc] }
+  const rootPc = pcOfSpelled(root)
+  return Array.from({ length: 12 }, (_, i) => {
+    const pc = (rootPc + i) % 12
+    const inAnswer = notes.find((n) => pcOfSpelled(n) === pc)
+    return { pc, name: inAnswer ? spelledName(inAnswer) : (sharpKey ? SHARP : FLAT)[pc] }
   })
 }
+
+export const isSharpKey = (notes: Spelled[]) => notes.some((n) => n.acc > 0)
+
+// ---------- chords ----------
+
+export type ChordType = 'major' | 'maj7' | 'sus2' | 'sus4'
+
+export interface ChordDef {
+  id: ChordType
+  label: string
+  /** Shown after the root, e.g. "Cmaj7". */
+  symbol: string
+  /** Name in the question, e.g. "C major 7th". */
+  name: string
+  /** Scale degrees of the major scale on the root. */
+  degrees: number[]
+  hint: string
+}
+
+export const CHORD_TYPES: ChordDef[] = [
+  {
+    id: 'major',
+    label: 'Major',
+    symbol: '',
+    name: 'major',
+    degrees: [1, 3, 5],
+    hint: 'Notes 1, 3 and 5 of the major scale: root, major 3rd (4 semitones up) and perfect 5th (7 semitones up).',
+  },
+  {
+    id: 'maj7',
+    label: 'Major 7th',
+    symbol: 'maj7',
+    name: 'major 7th',
+    degrees: [1, 3, 5, 7],
+    hint: 'Notes 1, 3, 5 and 7 of the major scale: a major chord plus the major 7th (11 semitones up, one semitone below the root).',
+  },
+  {
+    id: 'sus2',
+    label: 'Sus2',
+    symbol: 'sus2',
+    name: 'sus2',
+    degrees: [1, 2, 5],
+    hint: 'Notes 1, 2 and 5 of the major scale: the 3rd is replaced by the 2nd (2 semitones up), plus the perfect 5th (7 semitones up).',
+  },
+  {
+    id: 'sus4',
+    label: 'Sus4',
+    symbol: 'sus4',
+    name: 'sus4',
+    degrees: [1, 4, 5],
+    hint: 'Notes 1, 4 and 5 of the major scale: the 3rd is replaced by the perfect 4th (5 semitones up), plus the perfect 5th (7 semitones up).',
+  },
+]
+
+export interface Chord {
+  def: ChordDef
+  root: Spelled
+  notes: Spelled[]
+  /** The major scale the chord is built from, for spelling the other choices. */
+  scale: Scale
+}
+
+/** A chord on a root, spelled from the major scale on that root (D♭ rather than C♯). */
+export function chordOn(rootPc: PitchClass, type: ChordType): Chord {
+  const def = CHORD_TYPES.find((c) => c.id === type)!
+  const scale = scaleOn(rootPc, 'major')
+  return { def, root: scale.root, notes: def.degrees.map((d) => scale.notes[d - 1]), scale }
+}
+
+export const chordTitle = (c: Chord) => `${spelledName(c.root)} ${c.def.name}`
+export const chordSymbol = (c: Chord) => spelledName(c.root) + c.def.symbol
 
 /** Label for a root in the settings, e.g. "C" or "C♯/D♭". */
 export function rootLabel(pc: PitchClass) {

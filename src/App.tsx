@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import FreePractice from './FreePractice'
-import ScalesQuiz from './ScalesQuiz'
-import { SCALE_TYPES, rootLabel } from './theory'
+import { ChordsQuiz, ScalesQuiz } from './TheoryQuiz'
+import { CHORD_TYPES, SCALE_TYPES, rootLabel } from './theory'
 import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from './games'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
@@ -31,7 +31,7 @@ const MODES: { group: string; items: { mode: Mode; label: string }[] }[] = [
   },
 ]
 
-const THEORY: typeof MODES = [{ group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }] }]
+const THEORY: typeof MODES = [{ group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }, { mode: 'chords', label: 'chords' }] }]
 
 const TITLES: Record<Mode, string> = {
   'select-string': 'Select note per string',
@@ -41,9 +41,10 @@ const TITLES: Record<Mode, string> = {
   'identify-fret': 'Identify note per fret',
   free: 'Free practise',
   scales: 'Scales',
+  chords: 'Chords',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS }
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS, chordTypes: ['major', 'maj7', 'sus2', 'sus4'], chordRoots: NATURALS }
 const STORE = 'fretboard-trainer.v3'
 const NAV_STORE = 'fretboard-trainer.nav-open'
 
@@ -80,6 +81,65 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d={ICONS[name]} />
     </svg>
+  )
+}
+
+/** Settings for a music theory quiz: which types (scales or chords) and which root notes. */
+function TheorySettings<T extends string>(p: {
+  label: string
+  types: { id: T; label: string }[]
+  chosen: T[]
+  roots: PitchClass[]
+  onTypes: (t: T[]) => void
+  onRoots: (r: PitchClass[]) => void
+  note: string
+}) {
+  return (
+    <>
+      <div className="setting">
+        <span className="setting-label">{p.label}</span>
+        <div className="chips">
+          {p.types.map(({ id, label }) => {
+            const on = p.chosen.includes(id)
+            return (
+              <button
+                key={id}
+                className={`note-toggle word-toggle ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => {
+                  const next = on ? p.chosen.filter((x) => x !== id) : p.types.map((t) => t.id).filter((t) => t === id || p.chosen.includes(t))
+                  if (next.length) p.onTypes(next)
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="setting">
+        <span className="setting-label">Root notes</span>
+        <div className="chips">
+          {ALL_PCS.map((pc) => {
+            const on = p.roots.includes(pc)
+            return (
+              <button
+                key={pc}
+                className={`note-toggle ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => {
+                  const next = on ? p.roots.filter((x) => x !== pc) : [...p.roots, pc].sort((a, b) => a - b)
+                  if (next.length) p.onRoots(next)
+                }}
+              >
+                {rootLabel(pc)}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <p className="muted setting-note">{p.note}</p>
+    </>
   )
 }
 
@@ -238,6 +298,12 @@ export default function App() {
   }, [gameStart])
 
   const pool = notePool(settings)
+  const theory = mode === 'scales' || mode === 'chords'
+  const theoryScore = {
+    score,
+    onMark: (ok: boolean) => setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 })),
+    onResetScore: () => setScore({ correct: 0, wrong: 0 }),
+  }
   const activeStrings = settings.strings ?? TUNING.map((_, i) => i)
   const perFret = mode === 'identify-fret' || mode === 'select-fret'
   const nn = (pc: PitchClass) => noteName(pc, settings.sharps)
@@ -548,7 +614,7 @@ export default function App() {
           <div className={`feedback ${perFret || multi || mode === 'free' ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : timedOut ? 'Time’s up ✗' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
-          {mode !== 'free' && mode !== 'scales' && (
+          {mode !== 'free' && !theory && (
             <button
               className={`icon-button game-button ${game ? 'on' : ''}`}
               onClick={() => setGamePanel('menu')}
@@ -579,13 +645,9 @@ export default function App() {
         )}
 
         {mode === 'scales' ? (
-          <ScalesQuiz
-            types={settings.scaleTypes}
-            roots={settings.scaleRoots}
-            score={score}
-            onMark={(ok) => setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 }))}
-            onResetScore={() => setScore({ correct: 0, wrong: 0 })}
-          />
+          <ScalesQuiz types={settings.scaleTypes} roots={settings.scaleRoots} {...theoryScore} />
+        ) : mode === 'chords' ? (
+          <ChordsQuiz types={settings.chordTypes} roots={settings.chordRoots} {...theoryScore} />
         ) : mode === 'free' ? (
           <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
         ) : (
@@ -824,53 +886,28 @@ export default function App() {
                 </button>
               </div>
           {mode === 'scales' && (
-            <>
-              <div className="setting">
-                <span className="setting-label">Scales</span>
-                <div className="chips">
-                  {SCALE_TYPES.map(({ id, label }) => {
-                    const on = settings.scaleTypes.includes(id)
-                    return (
-                      <button
-                        key={id}
-                        className={`note-toggle word-toggle ${on ? 'on' : ''}`}
-                        aria-pressed={on}
-                        onClick={() => {
-                          const scaleTypes = on ? settings.scaleTypes.filter((x) => x !== id) : SCALE_TYPES.map((t) => t.id).filter((t) => t === id || settings.scaleTypes.includes(t))
-                          if (scaleTypes.length) changeSettings({ scaleTypes })
-                        }}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              <div className="setting">
-                <span className="setting-label">Root notes</span>
-                <div className="chips">
-                  {ALL_PCS.map((pc) => {
-                    const on = settings.scaleRoots.includes(pc)
-                    return (
-                      <button
-                        key={pc}
-                        className={`note-toggle ${on ? 'on' : ''}`}
-                        aria-pressed={on}
-                        onClick={() => {
-                          const scaleRoots = on ? settings.scaleRoots.filter((x) => x !== pc) : [...settings.scaleRoots, pc].sort((a, b) => a - b)
-                          if (scaleRoots.length) changeSettings({ scaleRoots })
-                        }}
-                      >
-                        {rootLabel(pc)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              <p className="muted setting-note">Scales are spelled so every letter appears once, e.g. G major has F♯, not G♭.</p>
-            </>
+            <TheorySettings
+              label="Scales"
+              types={SCALE_TYPES}
+              chosen={settings.scaleTypes}
+              roots={settings.scaleRoots}
+              onTypes={(scaleTypes) => changeSettings({ scaleTypes })}
+              onRoots={(scaleRoots) => changeSettings({ scaleRoots })}
+              note="Scales are spelled so every letter appears once, e.g. G major has F♯, not G♭."
+            />
           )}
-          {mode !== 'free' && mode !== 'scales' && (
+          {mode === 'chords' && (
+            <TheorySettings
+              label="Chords"
+              types={CHORD_TYPES}
+              chosen={settings.chordTypes}
+              roots={settings.chordRoots}
+              onTypes={(chordTypes) => changeSettings({ chordTypes })}
+              onRoots={(chordRoots) => changeSettings({ chordRoots })}
+              note="Chords are spelled from the major scale on their root, e.g. D major is D F♯ A."
+            />
+          )}
+          {mode !== 'free' && !theory && (
             <>
           <div className="setting">
             <span className="setting-label">Answer with</span>
@@ -986,7 +1023,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {mode !== 'scales' && (
+          {!theory && (
           <div className="setting">
             <span className="setting-label">Accidentals</span>
             <div className="segmented" role="radiogroup" aria-label="Accidentals">

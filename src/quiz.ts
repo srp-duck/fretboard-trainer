@@ -1,7 +1,7 @@
 import { pcAt, type PitchClass } from './music'
-import type { ScaleType } from './theory'
+import type { ChordType, ScaleType } from './theory'
 
-export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales'
+export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales' | 'chords'
 
 export interface Settings {
   /** Notes chosen in the Notes row. */
@@ -20,6 +20,10 @@ export interface Settings {
   scaleTypes: ScaleType[]
   /** Music theory, scales: which root notes can come up. */
   scaleRoots: PitchClass[]
+  /** Music theory, chords: which chord types to ask about. */
+  chordTypes: ChordType[]
+  /** Music theory, chords: which root notes can come up. */
+  chordRoots: PitchClass[]
 }
 
 export type InputMethod = 'board' | 'dropdowns'
@@ -92,7 +96,7 @@ function pickFresh<T>(items: T[], isRepeat: (t: T) => boolean): T {
 }
 
 export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round | null): Round | null {
-  if (mode === 'free' || mode === 'scales') return null
+  if (mode === 'free' || mode === 'scales' || mode === 'chords') return null
   const pool = notePool(s)
   const cands: Pos[] = []
   for (let string = 0; string < tuning.length; string++) {

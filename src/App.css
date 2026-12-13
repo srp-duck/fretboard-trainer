@@ -867,6 +867,17 @@ button.dot.question:hover {
   visibility: hidden;
 }
 
+.hint {
+  min-height: 28px;
+}
+
+.hint-text {
+  margin: 0;
+  max-width: 720px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
 .note-toggle.word-toggle {
   padding: 0 14px;
 }

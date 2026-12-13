@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import FreePractice from './FreePractice'
+import ScalesQuiz from './ScalesQuiz'
+import { SCALE_TYPES, rootLabel } from './theory'
 import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from './games'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
@@ -29,6 +31,8 @@ const MODES: { group: string; items: { mode: Mode; label: string }[] }[] = [
   },
 ]
 
+const THEORY: typeof MODES = [{ group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }] }]
+
 const TITLES: Record<Mode, string> = {
   'select-string': 'Select note per string',
   'select-fret': 'Select note per fret',
@@ -36,9 +40,10 @@ const TITLES: Record<Mode, string> = {
   'identify-single': 'Identify single note',
   'identify-fret': 'Identify note per fret',
   free: 'Free practise',
+  scales: 'Scales',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random' }
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS }
 const STORE = 'fretboard-trainer.v3'
 const NAV_STORE = 'fretboard-trainer.nav-open'
 
@@ -523,7 +528,7 @@ export default function App() {
           </div>
         )}
         {navOpen &&
-          MODES.map((g) => (
+          [...MODES, ...THEORY].map((g) => (
           <div key={g.group} className="mode-group">
             <h2>{g.group}</h2>
             <div className="mode-items">
@@ -543,7 +548,7 @@ export default function App() {
           <div className={`feedback ${perFret || multi || mode === 'free' ? 'none' : (feedback ?? 'none')}`} aria-live="polite">
             {feedback === 'correct' ? 'Correct ✓' : timedOut ? 'Time’s up ✗' : feedback === 'wrong' ? 'Wrong ✗' : ''}
           </div>
-          {mode !== 'free' && (
+          {mode !== 'free' && mode !== 'scales' && (
             <button
               className={`icon-button game-button ${game ? 'on' : ''}`}
               onClick={() => setGamePanel('menu')}
@@ -573,7 +578,15 @@ export default function App() {
           </div>
         )}
 
-        {mode === 'free' ? (
+        {mode === 'scales' ? (
+          <ScalesQuiz
+            types={settings.scaleTypes}
+            roots={settings.scaleRoots}
+            score={score}
+            onMark={(ok) => setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 }))}
+            onResetScore={() => setScore({ correct: 0, wrong: 0 })}
+          />
+        ) : mode === 'free' ? (
           <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
         ) : (
           <>
@@ -810,7 +823,54 @@ export default function App() {
                   <Icon name="close" />
                 </button>
               </div>
-          {mode !== 'free' && (
+          {mode === 'scales' && (
+            <>
+              <div className="setting">
+                <span className="setting-label">Scales</span>
+                <div className="chips">
+                  {SCALE_TYPES.map(({ id, label }) => {
+                    const on = settings.scaleTypes.includes(id)
+                    return (
+                      <button
+                        key={id}
+                        className={`note-toggle word-toggle ${on ? 'on' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => {
+                          const scaleTypes = on ? settings.scaleTypes.filter((x) => x !== id) : SCALE_TYPES.map((t) => t.id).filter((t) => t === id || settings.scaleTypes.includes(t))
+                          if (scaleTypes.length) changeSettings({ scaleTypes })
+                        }}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="setting">
+                <span className="setting-label">Root notes</span>
+                <div className="chips">
+                  {ALL_PCS.map((pc) => {
+                    const on = settings.scaleRoots.includes(pc)
+                    return (
+                      <button
+                        key={pc}
+                        className={`note-toggle ${on ? 'on' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => {
+                          const scaleRoots = on ? settings.scaleRoots.filter((x) => x !== pc) : [...settings.scaleRoots, pc].sort((a, b) => a - b)
+                          if (scaleRoots.length) changeSettings({ scaleRoots })
+                        }}
+                      >
+                        {rootLabel(pc)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <p className="muted setting-note">Scales are spelled so every letter appears once, e.g. G major has F♯, not G♭.</p>
+            </>
+          )}
+          {mode !== 'free' && mode !== 'scales' && (
             <>
           <div className="setting">
             <span className="setting-label">Answer with</span>
@@ -926,6 +986,7 @@ export default function App() {
               </div>
             </div>
           )}
+          {mode !== 'scales' && (
           <div className="setting">
             <span className="setting-label">Accidentals</span>
             <div className="segmented" role="radiogroup" aria-label="Accidentals">
@@ -937,6 +998,7 @@ export default function App() {
               </button>
             </div>
           </div>
+          )}
             </section>
           </div>
         )}

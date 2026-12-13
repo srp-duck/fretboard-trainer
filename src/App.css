@@ -813,6 +813,81 @@ button.dot.question:hover {
 
 /* ---------- mobile ---------- */
 
+/* ---------- music theory: scales ---------- */
+
+.scale-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 720px;
+}
+
+.scale-chip {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-weight: 750;
+  font-size: 1.3rem;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.scale-chip:hover:not(:disabled) {
+  background: var(--pill);
+  border-color: var(--muted);
+}
+
+.scale-chip.correct {
+  background: var(--good);
+  border-color: var(--good);
+  color: #fff;
+}
+
+.scale-chip.wrong {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+
+.scale-chip:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.scale-reveal {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--good);
+}
+
+.scale-reveal.hidden {
+  visibility: hidden;
+}
+
+.note-toggle.word-toggle {
+  padding: 0 14px;
+}
+
+.setting-note {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 760px) {
+  .scale-choices {
+    gap: 8px;
+  }
+
+  .scale-chip {
+    width: 58px;
+    height: 58px;
+    font-size: 1.1rem;
+  }
+}
+
 @media (max-width: 760px) {
   .app,
   .app.nav-collapsed {

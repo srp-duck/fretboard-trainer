@@ -573,6 +573,24 @@ button.dot.question:hover {
   color: var(--bg);
 }
 
+.score-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+
+.score-actions .pill.next {
+  margin-left: 0;
+}
+
+.pill.skip {
+  padding: 10px 22px;
+}
+
+.score-row > * {
+  white-space: nowrap;
+}
+
 .title-row .game-button {
   margin-left: auto;
 }
@@ -1021,8 +1039,13 @@ button.dot.question:hover {
   }
 
   .score-row {
-    gap: 12px;
+    gap: 8px;
     font-size: 0.95rem;
+  }
+
+  .score-row .pill.next,
+  .score-row .pill.skip {
+    padding: 10px 12px;
   }
 
   .answers {
@@ -1100,5 +1123,12 @@ button.dot.question:hover {
 @media (hover: none) {
   .key-hint {
     display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .score-row {
+    flex-wrap: wrap;
+    row-gap: 10px;
   }
 }

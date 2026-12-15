@@ -164,9 +164,16 @@ function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) 
         <button className="pill reset" onClick={onResetScore} title="Reset counters">
           ↺
         </button>
-        <button className="pill next" disabled={!done} onClick={next}>
-          Next {q.found.length}/{q.item.notes.length} →
-        </button>
+        <div className="score-actions">
+          {!done && (
+            <button className="pill skip" onClick={next} title="Skip this question">
+              Skip
+            </button>
+          )}
+          <button className="pill next" disabled={!done} onClick={next}>
+            Next {q.found.length}/{q.item.notes.length} →
+          </button>
+        </div>
       </div>
     </>
   )

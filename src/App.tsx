@@ -800,9 +800,16 @@ export default function App() {
           <button className="pill reset" onClick={() => setScore({ correct: 0, wrong: 0 })} title="Reset counters">
             ↺
           </button>
-          <button className="pill next" disabled={!done} onClick={next}>
-            Next{multi ? ` ${answered}/${total}` : ''} →
-          </button>
+          <div className="score-actions">
+            {!game && !done && (
+              <button className="pill skip" onClick={next} title="Skip this question">
+                Skip
+              </button>
+            )}
+            <button className="pill next" disabled={!done} onClick={next}>
+              Next{multi ? ` ${answered}/${total}` : ''} →
+            </button>
+          </div>
         </div>
 
         {single && (

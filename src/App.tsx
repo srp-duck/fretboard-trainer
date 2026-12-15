@@ -406,6 +406,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === 'Enter' || e.key === ' ') && done && !(e.target instanceof HTMLButtonElement)) {
+        // Identify single note handles Enter itself (see below).
+        if (e.key === 'Enter' && mode === 'identify-single') return
         e.preventDefault()
         start(mode, settings, round)
       }
@@ -413,6 +415,39 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [done, mode, settings, round, start])
+
+  // Identify single note: letter keys answer (Shift adds the ♯ or ♭ the app shows), Enter moves on.
+  const keyTarget = mode === 'identify-single' && round?.kind === 'identify' ? round.targets[0] : null
+  const keysBlocked = settingsOpen || gamePanel !== 'closed'
+  const guessRef = useRef(guess)
+  useEffect(() => {
+    guessRef.current = guess
+  })
+  useEffect(() => {
+    if (!keyTarget || keysBlocked) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const t = e.target
+      if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return
+      if (t instanceof HTMLElement && t.isContentEditable) return
+      if (e.key === 'Enter') {
+        // Also when a button has focus, so Enter doesn't click it as well.
+        if (!done) return
+        e.preventDefault()
+        start(mode, settings, round)
+        return
+      }
+      const letter = /^Key([A-G])$/.exec(e.code)?.[1] ?? (/^[a-g]$/i.test(e.key) ? e.key.toUpperCase() : null)
+      if (!letter || done) return
+      const natural = NATURALS['CDEFGAB'.indexOf(letter)]
+      const pc = e.shiftKey ? (natural + (settings.sharps ? 1 : 11)) % 12 : natural
+      if (!pool.includes(pc)) return
+      e.preventDefault()
+      guessRef.current(keyTarget, pc)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keyTarget, keysBlocked, done, mode, settings, round, start, pool])
 
   // ----- what to draw -----
   const dots: Dot[] = []
@@ -787,6 +822,17 @@ export default function App() {
               )
             })}
           </div>
+        )}
+        {single && (
+          <p className="key-hint muted">
+            Keyboard: <kbd>A</kbd>–<kbd>G</kbd> to answer
+            {pool.some((pc) => !NATURALS.includes(pc)) && (
+              <>
+                , <kbd>Shift</kbd> + letter for {settings.sharps ? '♯' : '♭'}
+              </>
+            )}
+            , <kbd>Enter</kbd> for the next note
+          </p>
         )}
           </>
         )}

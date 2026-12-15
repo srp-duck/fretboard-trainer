@@ -24,10 +24,32 @@ interface Item {
   sharpKey: boolean
   prompt: React.ReactNode
   hint?: React.ReactNode
+  /** Shuffle the note chips, keeping notes on the same letter (D♭ D) together. */
+  shuffle?: boolean
 }
+
+type Choice = { pc: PitchClass; name: string }
+
+/** Group the chips by letter (e.g. D♭ and D, or E and E♯), then shuffle the groups. */
+function shuffledChoices(choices: Choice[]): Choice[] {
+  const groups = new Map<string, Choice[]>()
+  for (const c of [...choices].sort((a, b) => accOrder(a.name) - accOrder(b.name))) {
+    const g = groups.get(c.name[0]) ?? []
+    g.push(c)
+    groups.set(c.name[0], g)
+  }
+  const list = [...groups.values()]
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[list[i], list[j]] = [list[j], list[i]]
+  }
+  return list.flat()
+}
+const accOrder = (name: string) => (name.includes('♭') ? -1 : name.includes('♯') ? 1 : 0)
 
 interface Question {
   item: Item
+  choices: Choice[]
   found: PitchClass[]
   wrong: PitchClass[]
 }
@@ -47,7 +69,9 @@ function pickQuestion(p: Pick<Props, 'types' | 'roots' | 'make'>, prev: Item | n
   // Don't ask the same one twice in a row, when there's a choice.
   const fresh = items.filter((it) => it.id !== prev?.id)
   const from = fresh.length ? fresh : items
-  return { item: from[Math.floor(Math.random() * from.length)], found: [], wrong: [] }
+  const item = from[Math.floor(Math.random() * from.length)]
+  const choices = answerChoices(item.root, item.notes, item.sharpKey)
+  return { item, choices: item.shuffle ? shuffledChoices(choices) : choices, found: [], wrong: [] }
 }
 
 /** Tap every note of the scale or chord in the question. */
@@ -98,7 +122,7 @@ function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) 
       </p>
 
       <div className="scale-choices">
-        {answerChoices(q.item.root, q.item.notes, q.item.sharpKey).map(({ pc, name }) => {
+        {q.choices.map(({ pc, name }) => {
           const state = q.found.includes(pc) ? 'correct' : q.wrong.includes(pc) ? 'wrong' : ''
           return (
             <button
@@ -157,6 +181,7 @@ const makeScale = (type: string, root: PitchClass): Item => {
     root: s.root,
     notes: s.notes,
     sharpKey: isSharpKey(s.notes),
+    shuffle: true,
     prompt: (
       <>
         Which notes are in the <b>{scaleTitle(s)}</b> scale?

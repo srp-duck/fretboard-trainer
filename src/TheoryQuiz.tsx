@@ -26,6 +26,8 @@ interface Item {
   hint?: React.ReactNode
   /** Shuffle the note chips, keeping notes on the same letter (D♭ D) together. */
   shuffle?: boolean
+  /** Notes must be picked in order, starting from the root. */
+  ordered?: boolean
 }
 
 type Choice = { pc: PitchClass; name: string }
@@ -78,6 +80,13 @@ function pickQuestion(p: Pick<Props, 'types' | 'roots' | 'make'>, prev: Item | n
 function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) {
   const [q, setQ] = useState<Question | null>(() => pickQuestion({ types, roots, make }, null))
   const [hintOpen, setHintOpen] = useState(false)
+  // In-order quizzes: a scale note picked too early flashes red but stays pickable.
+  const [flash, setFlash] = useState<PitchClass | null>(null)
+  useEffect(() => {
+    if (flash === null) return
+    const t = setTimeout(() => setFlash(null), 600)
+    return () => clearTimeout(t)
+  }, [flash])
   const settingsKey = `${types.join()}|${roots.join()}`
   const [lastKey, setLastKey] = useState(settingsKey)
   // New question when the settings change.
@@ -96,9 +105,11 @@ function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) 
 
   const choose = (pc: PitchClass) => {
     if (!q || done || q.found.includes(pc) || q.wrong.includes(pc)) return
-    const ok = pcs.includes(pc)
+    const ok = q.item.ordered ? pc === pcs[q.found.length] : pcs.includes(pc)
     onMark(ok)
-    setQ(ok ? { ...q, found: [...q.found, pc] } : { ...q, wrong: [...q.wrong, pc] })
+    if (ok) setQ({ ...q, found: [...q.found, pc] })
+    else if (pcs.includes(pc)) setFlash(pc)
+    else setQ({ ...q, wrong: [...q.wrong, pc] })
   }
 
   // Enter / Space moves on once every note is found.
@@ -123,13 +134,13 @@ function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) 
 
       <div className="scale-choices">
         {q.choices.map(({ pc, name }) => {
-          const state = q.found.includes(pc) ? 'correct' : q.wrong.includes(pc) ? 'wrong' : ''
+          const state = q.found.includes(pc) ? 'correct' : q.wrong.includes(pc) || flash === pc ? 'wrong' : ''
           return (
             <button
               key={pc}
               className={`scale-chip ${state}`}
               aria-pressed={state !== ''}
-              disabled={done || state !== ''}
+              disabled={done || q.found.includes(pc) || q.wrong.includes(pc)}
               onClick={() => choose(pc)}
             >
               {name}
@@ -150,8 +161,12 @@ function TheoryQuiz({ types, roots, make, score, onMark, onResetScore }: Props) 
         </div>
       )}
 
-      <p className={`scale-reveal ${done ? '' : 'hidden'}`} aria-live="polite">
-        {done ? q.item.notes.map(spelledName).join(' · ') : ' '}
+      <p className={`scale-reveal ${done || (q.item.ordered && q.found.length) ? '' : 'hidden'}`} aria-live="polite">
+        {done
+          ? q.item.notes.map(spelledName).join(' · ')
+          : q.item.ordered && q.found.length
+            ? `${q.item.notes.slice(0, q.found.length).map(spelledName).join(' · ')} · …`
+            : '\u00a0'}
       </p>
 
       <div className="score-row">
@@ -189,9 +204,10 @@ const makeScale = (type: string, root: PitchClass): Item => {
     notes: s.notes,
     sharpKey: isSharpKey(s.notes),
     shuffle: true,
+    ordered: true,
     prompt: (
       <>
-        Which notes are in the <b>{scaleTitle(s)}</b> scale?
+        Which notes are in the <b>{scaleTitle(s)}</b> scale? <span className="muted">In order, from the root.</span>
       </>
     ),
   }

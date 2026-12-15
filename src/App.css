@@ -1081,3 +1081,24 @@ button.dot.question:hover {
   font-weight: 750;
   vertical-align: middle;
 }
+
+/* Keyboard shortcuts hint for identify single note; hidden on touch screens. */
+.key-hint {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+}
+
+.key-hint kbd {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+@media (hover: none) {
+  .key-hint {
+    display: none;
+  }
+}

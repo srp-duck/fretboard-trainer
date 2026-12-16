@@ -1,7 +1,8 @@
 import { pcAt, type PitchClass } from './music'
-import type { ChordType, ScaleType } from './theory'
+import type { ChordType, IntervalDirection, ScaleType } from './theory'
+import type { IntervalSpeed } from './IntervalQuiz'
 
-export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales' | 'chords'
+export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales' | 'chords' | 'intervals'
 
 export interface Settings {
   /** Notes chosen in the Notes row. */
@@ -24,6 +25,17 @@ export interface Settings {
   chordTypes: ChordType[]
   /** Music theory, chords: which root notes can come up. */
   chordRoots: PitchClass[]
+  /** Ear training: intervals to ask about, in semitones. */
+  intervals: number[]
+  /** Ear training: ascending, descending and/or played together. */
+  intervalDirections: IntervalDirection[]
+  /** Ear training: lowest and highest MIDI note either note may be. */
+  intervalLow: number
+  intervalHigh: number
+  /** Ear training: time between the two notes. */
+  intervalSpeed: IntervalSpeed
+  /** Ear training: play each new question straight away. */
+  intervalAutoplay: boolean
 }
 
 export type InputMethod = 'board' | 'dropdowns'
@@ -96,7 +108,7 @@ function pickFresh<T>(items: T[], isRepeat: (t: T) => boolean): T {
 }
 
 export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round | null): Round | null {
-  if (mode === 'free' || mode === 'scales' || mode === 'chords') return null
+  if (mode === 'free' || mode === 'scales' || mode === 'chords' || mode === 'intervals') return null
   const pool = notePool(s)
   const cands: Pos[] = []
   for (let string = 0; string < tuning.length; string++) {

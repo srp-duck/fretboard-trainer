@@ -19,6 +19,9 @@ Learn the notes on a 6-string guitar in standard tuning. Live at https://srp-duc
 - *scales*: "Which notes are in the G major scale?" Tap the notes of the scale in order, starting from the root. A scale note tapped too early flashes red (counts as false) and can be tapped again later. Wrong notes turn red and count as false, right ones turn green. Once all seven are found the scale is shown in order. Scales are spelled so each letter appears once (G major has F♯, not G♭; F♯ major has E♯). Settings: which scale types (major, minor, lydian) and which root notes (default C D E F G A B). The note chips are shuffled for each question, with notes on the same letter kept side by side (D♭ D, F F♯).
 - *chords*: "Build the D major 7th chord". Same idea for major, major 7th, sus2 and sus4 chords, spelled from the major scale on the root (Dmaj7 = D F♯ A C♯). **Show hint** explains which scale degrees and intervals the chord uses. Settings: chord types and root notes.
 
+**Ear training**
+- *intervals*: two notes are played with a plucked-guitar sound and you name the interval (m2 up to the octave). Press ▶ (or <kbd>Space</kbd> / <kbd>R</kbd>) to hear it again, <kbd>Enter</kbd> for the next one. Once answered, tap any interval to hear it from the same note and compare. Settings: which intervals, direction (ascending, descending, harmonic: any mix), note range (E2–E5), speed between the notes, and auto-play of each new question.
+
 Wrong answers turn red and count as false; correct ones turn green. **Next** unlocks once the question is solved; **Skip** moves on to a new question without answering (hidden during a game).
 
 ## Game

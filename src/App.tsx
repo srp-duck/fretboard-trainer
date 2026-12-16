@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Fretboard, { type Dot } from './Fretboard'
 import FreePractice from './FreePractice'
 import { ChordsQuiz, ScalesQuiz } from './TheoryQuiz'
-import { CHORD_TYPES, SCALE_TYPES, rootLabel } from './theory'
+import IntervalQuiz, { type IntervalSpeed } from './IntervalQuiz'
+import { CHORD_TYPES, INTERVALS, INTERVAL_DIRECTIONS, SCALE_TYPES, midiName, rootLabel } from './theory'
 import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from './games'
 import { G, boardWidth, centerY, column } from './geometry'
 import { ALL_PCS, NATURALS, STANDARD_GUITAR, noteColor, noteName, pcAt, pcOf, stringName, type PitchClass } from './music'
@@ -31,7 +32,13 @@ const MODES: { group: string; items: { mode: Mode; label: string }[] }[] = [
   },
 ]
 
-const THEORY: typeof MODES = [{ group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }, { mode: 'chords', label: 'chords' }] }]
+const THEORY: typeof MODES = [
+  { group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }, { mode: 'chords', label: 'chords' }] },
+  { group: 'Ear training', items: [{ mode: 'intervals', label: 'intervals' }] },
+]
+
+/** Notes the ear-training range can span: low E on the guitar up to E5 (high E string, fret 12). */
+const EAR_NOTES = Array.from({ length: 76 - 40 + 1 }, (_, i) => 40 + i)
 
 const TITLES: Record<Mode, string> = {
   'select-string': 'Select note per string',
@@ -42,9 +49,10 @@ const TITLES: Record<Mode, string> = {
   free: 'Free practise',
   scales: 'Scales',
   chords: 'Chords',
+  intervals: 'Intervals by ear',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS, chordTypes: ['major', 'maj7', 'sus2', 'sus4'], chordRoots: NATURALS }
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS, chordTypes: ['major', 'maj7', 'sus2', 'sus4'], chordRoots: NATURALS, intervals: [3, 4, 5, 7, 12], intervalDirections: ['ascending'], intervalLow: 40, intervalHigh: 64, intervalSpeed: 'normal', intervalAutoplay: true }
 const STORE = 'fretboard-trainer.v3'
 const NAV_STORE = 'fretboard-trainer.nav-open'
 
@@ -139,6 +147,134 @@ function TheorySettings<T extends string>(p: {
         </div>
       </div>
       <p className="muted setting-note">{p.note}</p>
+    </>
+  )
+}
+
+/** Settings for the ear-training interval quiz. */
+function IntervalSettings({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
+  const toggle = <T,>(list: T[], all: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : all.filter((y) => y === x || list.includes(y)))
+  return (
+    <>
+      <div className="setting">
+        <span className="setting-label">Intervals</span>
+        <div className="chips">
+          {INTERVALS.map((i) => {
+            const on = settings.intervals.includes(i.semitones)
+            return (
+              <button
+                key={i.semitones}
+                className={`note-toggle word-toggle ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                title={i.name}
+                onClick={() => {
+                  const intervals = toggle(settings.intervals, INTERVALS.map((x) => x.semitones), i.semitones)
+                  if (intervals.length) onChange({ intervals })
+                }}
+              >
+                {i.short}
+              </button>
+            )
+          })}
+          <button className="link-button" onClick={() => onChange({ intervals: INTERVALS.map((i) => i.semitones) })}>
+            All
+          </button>
+        </div>
+      </div>
+      <div className="setting">
+        <span className="setting-label">Direction</span>
+        <div className="chips">
+          {INTERVAL_DIRECTIONS.map(({ id, label }) => {
+            const on = settings.intervalDirections.includes(id)
+            return (
+              <button
+                key={id}
+                className={`note-toggle word-toggle ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => {
+                  const intervalDirections = toggle(settings.intervalDirections, INTERVAL_DIRECTIONS.map((d) => d.id), id)
+                  if (intervalDirections.length) onChange({ intervalDirections })
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="setting">
+        <span className="setting-label">Note range</span>
+        <select
+          value={settings.intervalLow}
+          onChange={(e) => onChange({ intervalLow: +e.target.value, intervalHigh: Math.max(+e.target.value, settings.intervalHigh) })}
+          aria-label="Lowest note"
+        >
+          {EAR_NOTES.map((m) => (
+            <option key={m} value={m}>
+              {midiName(m)}
+            </option>
+          ))}
+        </select>
+        <span className="muted">–</span>
+        <select
+          value={settings.intervalHigh}
+          onChange={(e) => onChange({ intervalHigh: +e.target.value, intervalLow: Math.min(+e.target.value, settings.intervalLow) })}
+          aria-label="Highest note"
+        >
+          {EAR_NOTES.map((m) => (
+            <option key={m} value={m}>
+              {midiName(m)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="setting">
+        <span className="setting-label">Speed</span>
+        <div className="segmented" role="radiogroup" aria-label="Speed">
+          {(
+            [
+              ['slow', 'Slow'],
+              ['normal', 'Normal'],
+              ['fast', 'Fast'],
+            ] as [IntervalSpeed, string][]
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              role="radio"
+              aria-checked={settings.intervalSpeed === value}
+              className={settings.intervalSpeed === value ? 'on' : ''}
+              onClick={() => onChange({ intervalSpeed: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="setting">
+        <span className="setting-label">Auto-play</span>
+        <div className="segmented" role="radiogroup" aria-label="Auto-play">
+          {(
+            [
+              [true, 'On'],
+              [false, 'Off'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={label}
+              role="radio"
+              aria-checked={settings.intervalAutoplay === value}
+              className={settings.intervalAutoplay === value ? 'on' : ''}
+              onClick={() => onChange({ intervalAutoplay: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted setting-note">
+        Both notes stay inside the note range (E2 is the low E string, E4 the high E string open). Auto-play plays each new
+        question as soon as it appears.
+      </p>
     </>
   )
 }
@@ -298,7 +434,7 @@ export default function App() {
   }, [gameStart])
 
   const pool = notePool(settings)
-  const theory = mode === 'scales' || mode === 'chords'
+  const theory = mode === 'scales' || mode === 'chords' || mode === 'intervals'
   const theoryScore = {
     score,
     onMark: (ok: boolean) => setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 })),
@@ -683,6 +819,16 @@ export default function App() {
           <ScalesQuiz types={settings.scaleTypes} roots={settings.scaleRoots} {...theoryScore} />
         ) : mode === 'chords' ? (
           <ChordsQuiz types={settings.chordTypes} roots={settings.chordRoots} {...theoryScore} />
+        ) : mode === 'intervals' ? (
+          <IntervalQuiz
+            intervals={settings.intervals}
+            directions={settings.intervalDirections}
+            low={settings.intervalLow}
+            high={settings.intervalHigh}
+            speed={settings.intervalSpeed}
+            autoplay={settings.intervalAutoplay}
+            {...theoryScore}
+          />
         ) : mode === 'free' ? (
           <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
         ) : (
@@ -959,6 +1105,9 @@ export default function App() {
               onRoots={(chordRoots) => changeSettings({ chordRoots })}
               note="Chords are spelled from the major scale on their root, e.g. D major is D F♯ A."
             />
+          )}
+          {mode === 'intervals' && (
+            <IntervalSettings settings={settings} onChange={changeSettings} />
           )}
           {mode !== 'free' && !theory && (
             <>

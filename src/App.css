@@ -1132,3 +1132,85 @@ button.dot.question:hover {
     row-gap: 10px;
   }
 }
+
+/* ---------- ear training: intervals ---------- */
+
+.ear-play {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.play-button {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  border: 0;
+  background: #e9f3f5;
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  padding-left: 4px;
+  transition: transform 0.1s;
+}
+
+.play-button:active {
+  transform: scale(0.94);
+}
+
+.interval-chip {
+  width: 96px;
+  height: 72px;
+  border-radius: 18px;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  line-height: 1.1;
+}
+
+.interval-chip small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.interval-chip.correct small,
+.interval-chip.wrong small {
+  color: inherit;
+}
+
+.scale-reveal-block {
+  display: grid;
+  gap: 4px;
+}
+
+.setting-note.hidden {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .interval-chip {
+    width: 80px;
+    height: 62px;
+  }
+
+  .play-button {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+/* Answered chips stay playable (to compare), so keep their colours on hover. */
+.interval-chip.correct:hover:not(:disabled) {
+  background: var(--good-soft);
+  border-color: var(--good);
+}
+
+.interval-chip.wrong:hover:not(:disabled) {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+}
+
+.chips .link-button {
+  align-self: center;
+}

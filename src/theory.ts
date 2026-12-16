@@ -162,3 +162,64 @@ export function rootLabel(pc: PitchClass) {
   const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
   return FLAT[pc] === SHARP[pc] ? FLAT[pc] : `${SHARP[pc]}/${FLAT[pc]}`
 }
+
+// ---------- intervals (ear training) ----------
+
+export type IntervalDirection = 'ascending' | 'descending' | 'harmonic'
+
+export const INTERVAL_DIRECTIONS: { id: IntervalDirection; label: string }[] = [
+  { id: 'ascending', label: 'Ascending' },
+  { id: 'descending', label: 'Descending' },
+  { id: 'harmonic', label: 'Harmonic' },
+]
+
+export interface IntervalDef {
+  /** Size in semitones, which also identifies the interval. */
+  semitones: number
+  short: string
+  name: string
+  /** Letter steps above the lower note, for spelling (a 3rd is 2 letters up). */
+  letters: number
+}
+
+export const INTERVALS: IntervalDef[] = [
+  { semitones: 1, short: 'm2', name: 'minor 2nd', letters: 1 },
+  { semitones: 2, short: 'M2', name: 'major 2nd', letters: 1 },
+  { semitones: 3, short: 'm3', name: 'minor 3rd', letters: 2 },
+  { semitones: 4, short: 'M3', name: 'major 3rd', letters: 2 },
+  { semitones: 5, short: 'P4', name: 'perfect 4th', letters: 3 },
+  { semitones: 6, short: 'TT', name: 'tritone', letters: 3 },
+  { semitones: 7, short: 'P5', name: 'perfect 5th', letters: 4 },
+  { semitones: 8, short: 'm6', name: 'minor 6th', letters: 5 },
+  { semitones: 9, short: 'M6', name: 'major 6th', letters: 5 },
+  { semitones: 10, short: 'm7', name: 'minor 7th', letters: 6 },
+  { semitones: 11, short: 'M7', name: 'major 7th', letters: 6 },
+  { semitones: 12, short: 'P8', name: 'octave', letters: 7 },
+]
+
+export const intervalDef = (semitones: number) => INTERVALS.find((i) => i.semitones === semitones)!
+
+/** The two notes of an interval above a MIDI note, spelled (C–E♭, not C–D♯), with octave numbers. */
+export function spellInterval(lowMidi: number, semitones: number): [string, string] {
+  const low = scaleOn(((lowMidi % 12) + 12) % 12, 'major').root
+  const def = intervalDef(semitones)
+  const letter = (low.letter + def.letters) % 7
+  const want = (pcOfSpelled(low) + semitones) % 12
+  let acc = want - LETTER_PC[letter]
+  if (acc > 6) acc -= 12
+  if (acc < -6) acc += 12
+  const high = { letter, acc }
+  return [withOctave(low, lowMidi), withOctave(high, lowMidi + semitones)]
+}
+
+/** Scientific octave number follows the letter (B♯3 is the same key as C4). */
+function withOctave(n: Spelled, midi: number) {
+  const octave = Math.round((midi - LETTER_PC[n.letter] - n.acc) / 12) - 1
+  return `${spelledName(n)}${octave}`
+}
+
+/** MIDI note name for range pickers, e.g. "E2" or "C♯4". */
+export function midiName(midi: number) {
+  const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+  return `${SHARP[midi % 12]}${Math.floor(midi / 12) - 1}`
+}

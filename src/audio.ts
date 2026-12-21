@@ -131,9 +131,10 @@ export function scheduleClick(time: number, level: 0 | 1 | 2) {
   if (!c || !master) return
   const osc = c.createOscillator()
   const g = c.createGain()
-  osc.type = 'square'
-  osc.frequency.value = level === 2 ? 1760 : level === 1 ? 1100 : 880
-  const peak = level === 2 ? 0.5 : level === 1 ? 0.32 : 0.14
+  // A soft, woodblock-like sine tick: low enough not to hurt, the accent a fifth higher.
+  osc.type = 'sine'
+  osc.frequency.value = level === 2 ? 900 : level === 1 ? 600 : 500
+  const peak = level === 2 ? 0.45 : level === 1 ? 0.32 : 0.14
   g.gain.setValueAtTime(0, time)
   g.gain.linearRampToValueAtTime(peak, time + 0.001)
   g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05)

@@ -3,6 +3,8 @@ import Fretboard, { type Dot } from './Fretboard'
 import FreePractice from './FreePractice'
 import { ChordsQuiz, ScalesQuiz } from './TheoryQuiz'
 import IntervalQuiz, { type IntervalSpeed } from './IntervalQuiz'
+import StrummingPractice from './StrummingPractice'
+import type { StrumDensity } from './strumming'
 import { CHORD_TYPES, INTERVALS, INTERVAL_DIRECTIONS, SCALE_TYPES, midiName, rootLabel } from './theory'
 import { GAME_LENGTH, clearGames, loadGames, saveGame, type GameResult } from './games'
 import { G, boardWidth, centerY, column } from './geometry'
@@ -35,6 +37,7 @@ const MODES: { group: string; items: { mode: Mode; label: string }[] }[] = [
 const THEORY: typeof MODES = [
   { group: 'Music theory', items: [{ mode: 'scales', label: 'scales' }, { mode: 'chords', label: 'chords' }] },
   { group: 'Ear training', items: [{ mode: 'intervals', label: 'intervals' }] },
+  { group: 'Rhythm', items: [{ mode: 'strumming', label: 'strumming patterns' }] },
 ]
 
 /** Notes the ear-training range can span: low E on the guitar up to E5 (high E string, fret 12). */
@@ -50,9 +53,10 @@ const TITLES: Record<Mode, string> = {
   scales: 'Scales',
   chords: 'Chords',
   intervals: 'Intervals by ear',
+  strumming: 'Strumming pattern practise',
 }
 
-const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS, chordTypes: ['major', 'maj7', 'sus2', 'sus4'], chordRoots: NATURALS, intervals: [3, 4, 5, 7, 12], intervalDirections: ['ascending'], intervalLow: 40, intervalHigh: 64, intervalSpeed: 'normal', intervalAutoplay: true }
+const DEFAULT_SETTINGS: Settings = { notes: NATURALS, minFret: 0, maxFret: 12, sharps: false, input: {}, fretOrder: 'random', scaleTypes: ['major'], scaleRoots: NATURALS, chordTypes: ['major', 'maj7', 'sus2', 'sus4'], chordRoots: NATURALS, intervals: [3, 4, 5, 7, 12], intervalDirections: ['ascending'], intervalLow: 40, intervalHigh: 64, intervalSpeed: 'normal', intervalAutoplay: true, strumBpm: 80, strumSubdivision: 8, strumDensity: 'medium', strumCountIn: 1, strumRepeat: 2, strumClick: true, strumStartOnOne: true }
 const STORE = 'fretboard-trainer.v3'
 const NAV_STORE = 'fretboard-trainer.nav-open'
 
@@ -279,6 +283,100 @@ function IntervalSettings({ settings, onChange }: { settings: Settings; onChange
   )
 }
 
+function Segmented<T extends string | number | boolean>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: [T, string][]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="setting">
+      <span className="setting-label">{label}</span>
+      <div className="segmented" role="radiogroup" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button key={String(v)} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Settings for strumming pattern practise (the tempo is set on the page itself). */
+function StrummingSettings({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
+  return (
+    <>
+      <Segmented<8 | 16>
+        label="Grid"
+        value={settings.strumSubdivision}
+        options={[
+          [8, '8th notes'],
+          [16, '16th notes'],
+        ]}
+        onChange={(strumSubdivision) => onChange({ strumSubdivision })}
+      />
+      <Segmented<StrumDensity>
+        label="Strums"
+        value={settings.strumDensity}
+        options={[
+          ['sparse', 'Few'],
+          ['medium', 'Medium'],
+          ['busy', 'Many'],
+        ]}
+        onChange={(strumDensity) => onChange({ strumDensity })}
+      />
+      <Segmented<boolean>
+        label="Beat 1"
+        value={settings.strumStartOnOne}
+        options={[
+          [true, 'Always down'],
+          [false, 'Random'],
+        ]}
+        onChange={(strumStartOnOne) => onChange({ strumStartOnOne })}
+      />
+      <Segmented<number>
+        label="Each pattern"
+        value={settings.strumRepeat}
+        options={[
+          [1, '1 bar'],
+          [2, '2 bars'],
+          [4, '4 bars'],
+        ]}
+        onChange={(strumRepeat) => onChange({ strumRepeat })}
+      />
+      <Segmented<number>
+        label="Count-in"
+        value={settings.strumCountIn}
+        options={[
+          [0, 'None'],
+          [1, '1 bar'],
+          [2, '2 bars'],
+        ]}
+        onChange={(strumCountIn) => onChange({ strumCountIn })}
+      />
+      <Segmented<boolean>
+        label="Metronome"
+        value={settings.strumClick}
+        options={[
+          [true, 'Click'],
+          [false, 'Silent'],
+        ]}
+        onChange={(strumClick) => onChange({ strumClick })}
+      />
+      <p className="muted setting-note">
+        Patterns are random bars in 4/4. Down strums fall on the beat (and on the “&” with 16ths), up strums between them.
+        Changing these settings stops the metronome.
+      </p>
+    </>
+  )
+}
+
 interface ManualAnswer {
   string: number | null
   fret: number | null
@@ -376,6 +474,7 @@ export default function App() {
     start(mode, s, 'fretOrder' in patch ? null : round)
   }
   const next = () => start(mode, settings, round)
+  const setStrumBpm = useCallback((strumBpm: number) => setSettings((s) => ({ ...s, strumBpm })), [])
 
   // k identifies the note being answered, so a game can tell first-try answers apart.
   const mark = (ok: boolean, k = '_') => {
@@ -434,7 +533,7 @@ export default function App() {
   }, [gameStart])
 
   const pool = notePool(settings)
-  const theory = mode === 'scales' || mode === 'chords' || mode === 'intervals'
+  const theory = mode === 'scales' || mode === 'chords' || mode === 'intervals' || mode === 'strumming'
   const theoryScore = {
     score,
     onMark: (ok: boolean) => setScore((x) => (ok ? { ...x, correct: x.correct + 1 } : { ...x, wrong: x.wrong + 1 })),
@@ -829,6 +928,17 @@ export default function App() {
             autoplay={settings.intervalAutoplay}
             {...theoryScore}
           />
+        ) : mode === 'strumming' ? (
+          <StrummingPractice
+            bpm={settings.strumBpm}
+            subdivision={settings.strumSubdivision}
+            density={settings.strumDensity}
+            countInBars={settings.strumCountIn}
+            repeat={settings.strumRepeat}
+            click={settings.strumClick}
+            startOnOne={settings.strumStartOnOne}
+            onBpm={setStrumBpm}
+          />
         ) : mode === 'free' ? (
           <FreePractice tuning={TUNING} fretCount={FRET_COUNT} sharps={settings.sharps} />
         ) : (
@@ -1109,6 +1219,7 @@ export default function App() {
           {mode === 'intervals' && (
             <IntervalSettings settings={settings} onChange={changeSettings} />
           )}
+          {mode === 'strumming' && <StrummingSettings settings={settings} onChange={changeSettings} />}
           {mode !== 'free' && !theory && (
             <>
           <div className="setting">

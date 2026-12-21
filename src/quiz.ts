@@ -2,7 +2,7 @@ import { pcAt, type PitchClass } from './music'
 import type { ChordType, IntervalDirection, ScaleType } from './theory'
 import type { IntervalSpeed } from './IntervalQuiz'
 
-export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales' | 'chords' | 'intervals'
+export type Mode = 'select-string' | 'select-fret' | 'select-board' | 'identify-single' | 'identify-fret' | 'free' | 'scales' | 'chords' | 'intervals' | 'strumming'
 
 export interface Settings {
   /** Notes chosen in the Notes row. */
@@ -36,6 +36,20 @@ export interface Settings {
   intervalSpeed: IntervalSpeed
   /** Ear training: play each new question straight away. */
   intervalAutoplay: boolean
+  /** Strumming: tempo in beats per minute. */
+  strumBpm: number
+  /** Strumming: grid of the pattern, 8th or 16th notes. */
+  strumSubdivision: 8 | 16
+  /** Strumming: how many of the grid's slots are strummed. */
+  strumDensity: 'sparse' | 'medium' | 'busy'
+  /** Strumming: bars of count-in before the first pattern. */
+  strumCountIn: number
+  /** Strumming: how many bars each pattern is played before the next one. */
+  strumRepeat: number
+  /** Strumming: metronome click on or off. */
+  strumClick: boolean
+  /** Strumming: beat 1 is always a down strum. */
+  strumStartOnOne: boolean
 }
 
 export type InputMethod = 'board' | 'dropdowns'
@@ -108,7 +122,7 @@ function pickFresh<T>(items: T[], isRepeat: (t: T) => boolean): T {
 }
 
 export function newRound(mode: Mode, tuning: number[], s: Settings, prev: Round | null): Round | null {
-  if (mode === 'free' || mode === 'scales' || mode === 'chords' || mode === 'intervals') return null
+  if (mode === 'free' || mode === 'scales' || mode === 'chords' || mode === 'intervals' || mode === 'strumming') return null
   const pool = notePool(s)
   const cands: Pos[] = []
   for (let string = 0; string < tuning.length; string++) {

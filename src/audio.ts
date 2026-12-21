@@ -116,3 +116,28 @@ export function playNotes(notes: { midi: number; at: number }[]) {
     src.onended = () => playing.delete(src)
   }
 }
+
+/** The shared audio context (created on first use), for code that schedules its own sounds. */
+export function audioContext(): AudioContext | null {
+  return context()
+}
+
+/**
+ * A metronome click at an exact time on the audio clock. Accented clicks are higher.
+ * level: 2 = bar start, 1 = beat, 0 = soft (count-in uses 2 for its first beat too).
+ */
+export function scheduleClick(time: number, level: 0 | 1 | 2) {
+  const c = context()
+  if (!c || !master) return
+  const osc = c.createOscillator()
+  const g = c.createGain()
+  osc.type = 'square'
+  osc.frequency.value = level === 2 ? 1760 : level === 1 ? 1100 : 880
+  const peak = level === 2 ? 0.5 : level === 1 ? 0.32 : 0.14
+  g.gain.setValueAtTime(0, time)
+  g.gain.linearRampToValueAtTime(peak, time + 0.001)
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05)
+  osc.connect(g).connect(master)
+  osc.start(time)
+  osc.stop(time + 0.06)
+}

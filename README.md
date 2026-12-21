@@ -22,6 +22,9 @@ Learn the notes on a 6-string guitar in standard tuning. Live at https://srp-duc
 **Ear training**
 - *intervals*: two notes are played with a plucked-guitar sound and you name the interval (m2 up to the octave). Press ▶ (or <kbd>Space</kbd> / <kbd>R</kbd>) to hear it again, <kbd>Enter</kbd> for the next one. Once answered, tap any interval to hear it from the same note and compare. Settings: which intervals, direction (ascending, descending, harmonic: any mix), note range (E2–E5), speed between the notes, and auto-play of each new question.
 
+**Rhythm**
+- *strumming patterns* (Strumming pattern practise): set the tempo (BPM) and press **Start** (or <kbd>Space</kbd>). After a count-in, a random one-bar strumming pattern in 4/4 is shown (↓ down, ↑ up, empty = miss the strings) and a marker follows the metronome across it. The next pattern, also random, is already shown below. <kbd>+</kbd> / <kbd>−</kbd> change the tempo while playing. Settings: 8th or 16th-note grid, how many strums (few, medium, many), beat 1 always down or random, bars per pattern (1, 2, 4), count-in (none, 1 or 2 bars), metronome click on or off.
+
 Wrong answers turn red and count as false; correct ones turn green. **Next** unlocks once the question is solved; **Skip** moves on to a new question without answering (hidden during a game).
 
 ## Game
